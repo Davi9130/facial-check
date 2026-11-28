@@ -3,7 +3,7 @@ import type { FaceAnalysisIssue } from "../types/analysis.types";
 import type { ChallengeType } from "../types/challenge.types";
 import type { FacialCheckStatus } from "../types/session.types";
 import { cssVar, cx, sx } from "./styles";
-import { useLivenessTexts, type FacialCheckConfigValue } from "./FacialCheckProvider";
+import { useLivenessTexts, useThemeVars, type FacialCheckConfigValue } from "./FacialCheckProvider";
 import { resolveTexts, type LivenessTexts } from "./texts";
 
 /** Short feedback shown after an attempt: movement confirmed or attempt failed. */
@@ -77,7 +77,8 @@ const TONE_COLORS: Record<InstructionTone, string> = {
 };
 
 /** Dynamic instruction for the current state, announced to screen readers. */
-export function ChallengeInstructions({ texts, locale, messages, className, style, unstyled, ...input }: ChallengeInstructionsProps) {
+export function ChallengeInstructions({ texts, locale, messages, theme, className, style, unstyled, ...input }: ChallengeInstructionsProps) {
+  const { vars } = useThemeVars(theme);
   const instruction = getInstruction(input, useLivenessTexts({ texts, locale, messages }));
   const base: CSSProperties = {
     margin: 0,
@@ -87,6 +88,7 @@ export function ChallengeInstructions({ texts, locale, messages, className, styl
     fontWeight: 600,
     lineHeight: 1.4,
     color: TONE_COLORS[instruction.tone],
+    ...vars,
   };
   return (
     <p

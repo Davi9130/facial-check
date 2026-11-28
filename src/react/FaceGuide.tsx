@@ -1,5 +1,7 @@
 import { useId, type CSSProperties } from "react";
+import { useThemeVars } from "./FacialCheckProvider";
 import { cx, cssVar, sx } from "./styles";
+import type { FacialCheckTheme, FacialCheckThemeInput } from "./theme";
 
 /** Visual state of the face frame. */
 export type FaceGuideState = "idle" | "searching" | "adjust" | "ready" | "success" | "error";
@@ -12,11 +14,19 @@ export interface FaceGuideProps {
   className?: string | undefined;
   style?: CSSProperties | undefined;
   unstyled?: boolean | undefined;
+  /**
+   * How the 3:4 frame fits the area. `"cover"` (default) fills it and may
+   * crop the edges, like the camera preview; `"contain"` keeps the whole oval
+   * visible (used by the fullscreen layout) and dims the rest of the area.
+   */
+  fit?: "cover" | "contain" | undefined;
+  /** Theme for this guide (merged over the provider theme). */
+  theme?: FacialCheckTheme | FacialCheckThemeInput | undefined;
 }
 
 const COLORS: Record<FaceGuideState, string> = {
-  idle: "rgba(255, 255, 255, 0.85)",
-  searching: "rgba(255, 255, 255, 0.85)",
+  idle: cssVar.guideColor,
+  searching: cssVar.guideColor,
   adjust: cssVar.warning,
   ready: cssVar.primary,
   success: cssVar.success,
@@ -42,27 +52,32 @@ const PERIMETER = Math.PI * (3 * (RX + RY) - Math.sqrt((3 * RX + RY) * (RX + 3 *
 // Same oval as a path starting at the top, so the progress grows clockwise from there.
 const OVAL_FROM_TOP = `M ${CX} ${CY - RY} A ${RX} ${RY} 0 1 1 ${CX} ${CY + RY} A ${RX} ${RY} 0 1 1 ${CX} ${CY - RY}`;
 
+// The dimmed area goes well beyond the 300×400 box, so it still covers the
+// whole area when the frame is letterboxed (`fit="contain"`).
+const DIM_AREA = { x: -3000, y: -3000, width: 6300, height: 6400 } as const;
+
 /** Oval face frame drawn over the camera, colored by `state`. */
-export function FaceGuide({ state = "idle", progress, className, style, unstyled }: FaceGuideProps) {
+export function FaceGuide({ state = "idle", progress, className, style, unstyled, fit = "cover", theme }: FaceGuideProps) {
+  const { vars } = useThemeVars(theme);
   const maskId = `fc-guide-mask-${useId().replace(/:/g, "")}`;
   const color = COLORS[state];
   const value = progress === undefined ? null : Math.min(1, Math.max(0, progress));
   return (
     <svg
       className={cx("fc-guide", className)}
-      style={sx(overlayStyle, style, unstyled)}
+      style={sx({ ...overlayStyle, ...(fit === "contain" ? { overflow: "visible" } : null), ...vars }, style, unstyled)}
       viewBox="0 0 300 400"
-      preserveAspectRatio="xMidYMid slice"
+      preserveAspectRatio={fit === "contain" ? "xMidYMid meet" : "xMidYMid slice"}
       aria-hidden="true"
       data-state={state}
     >
       <defs>
         <mask id={maskId}>
-          <rect width="300" height="400" fill="white" />
+          <rect {...DIM_AREA} fill="white" />
           <ellipse cx={CX} cy={CY} rx={RX} ry={RY} fill="black" />
         </mask>
       </defs>
-      <rect width="300" height="400" fill={cssVar.overlay} mask={`url(#${maskId})`} />
+      <rect {...DIM_AREA} fill={cssVar.overlay} mask={`url(#${maskId})`} />
       <ellipse
         className="fc-guide__frame"
         cx={CX}
@@ -71,8 +86,11 @@ export function FaceGuide({ state = "idle", progress, className, style, unstyled
         ry={RY}
         fill="none"
         stroke={color}
-        strokeWidth={state === "searching" ? 3 : 4}
-        strokeDasharray={state === "searching" ? "10 8" : undefined}
+        strokeLinecap="round"
+        style={{
+          strokeWidth: state === "searching" ? `calc(${cssVar.guideWidth} * 0.75)` : cssVar.guideWidth,
+          strokeDasharray: state === "searching" ? "10 8" : cssVar.guideDash,
+        }}
       />
       {value !== null && value > 0 && (
         <path

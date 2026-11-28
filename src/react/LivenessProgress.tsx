@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
 import { cssVar, cx, sx } from "./styles";
-import { useLivenessTexts, type FacialCheckConfigValue } from "./FacialCheckProvider";
+import { useLivenessTexts, useThemeVars, type FacialCheckConfigValue } from "./FacialCheckProvider";
 import { formatText } from "./texts";
 
 export interface LivenessProgressProps extends FacialCheckConfigValue {
@@ -28,17 +28,19 @@ export function LivenessProgress({
   texts,
   locale,
   messages,
+  theme,
   className,
   style,
   unstyled,
 }: LivenessProgressProps) {
   const t = useLivenessTexts({ texts, locale, messages });
+  const { vars } = useThemeVars(theme);
   const percent = Math.round(clamp(progress));
   const steps = showSteps ?? total !== undefined;
   const current = total ? Math.min(total, completed + (percent >= 100 ? 0 : 1)) : 0;
 
   return (
-    <div className={cx("fc-progress", className)} style={sx({ width: "100%" }, style, unstyled)}>
+    <div className={cx("fc-progress", className)} style={sx({ width: "100%", ...vars }, style, unstyled)}>
       {steps && total ? (
         <p
           className="fc-progress__label"

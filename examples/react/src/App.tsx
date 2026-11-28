@@ -7,6 +7,7 @@ import { LivenessExample } from "./examples/LivenessExample";
 import { PadExample } from "./examples/PadExample";
 import { FacialCheckProvider, type BuiltinLocale } from "facial-check/react";
 import type { EngineName } from "./engine";
+import { THEMES, type ThemeName } from "./brand/themes";
 
 export interface ExampleProps {
   engine: EngineName;
@@ -68,6 +69,8 @@ export function App() {
   const [engine, setEngine] = useState<EngineName>("face-api");
   // Language of the SDK components (FaceLiveness, ChallengeInstructions, LivenessProgress, FaceCamera).
   const [locale, setLocale] = useState<BuiltinLocale | "auto">("pt-BR");
+  // Theme of the SDK components, set once on the provider.
+  const [theme, setTheme] = useState<ThemeName>("default");
 
   useEffect(() => {
     const onHashChange = () => setPath(currentPath());
@@ -98,6 +101,14 @@ export function App() {
             <option value="auto">Automático (navegador)</option>
           </select>
         </label>
+        <label className="app__engine">
+          Tema do SDK
+          <select value={theme} onChange={(e) => setTheme(e.target.value as ThemeName)}>
+            <option value="default">Padrão</option>
+            <option value="dark">Escuro (darkTheme)</option>
+            <option value="custom">Customizado (createTheme)</option>
+          </select>
+        </label>
       </header>
       <nav className="tabs" aria-label="Exemplos">
         {ROUTES.map((r) => (
@@ -109,8 +120,8 @@ export function App() {
       <main className="app__main">
         <p className="app__description">{route.description}</p>
         {/* A new key remounts the example: hooks read their configuration on mount. */}
-        {/* The provider sets the locale of every SDK component below it; texts change live, no remount. */}
-        <FacialCheckProvider locale={locale}>
+        {/* The provider sets the locale and theme of every SDK component below it; both change live, no remount. */}
+        <FacialCheckProvider locale={locale} theme={THEMES[theme]}>
           <Example key={`${route.path}:${engine}`} engine={engine} />
         </FacialCheckProvider>
       </main>

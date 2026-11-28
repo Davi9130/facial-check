@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { isValidElement, useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { isCameraError } from "../camera/CameraErrors";
 import type { FaceAnalysis, FaceAnalysisIssue } from "../types/analysis.types";
 import type { ChallengeCompletedEvent, ChallengeFailedEvent } from "../types/challenge.types";
@@ -9,7 +9,7 @@ import { FaceGuide, type FaceGuideState } from "./FaceGuide";
 import { useFacialCheck, type FacialCheckHookError, type UseFacialCheckOptions, type UseFacialCheckResult } from "./hooks";
 import { LivenessProgress } from "./LivenessProgress";
 import { buttonStyle, cssVar, cx, sx } from "./styles";
-import { useLivenessTexts, type FacialCheckConfigValue } from "./FacialCheckProvider";
+import { ThemeScope, useLivenessTexts, useThemeVars, type FacialCheckConfigValue } from "./FacialCheckProvider";
 import { resolveTexts, type LivenessTexts } from "./texts";
 
 /** Screen shown by `FaceLiveness`, exposed as `data-phase` on the root element. */
@@ -35,6 +35,27 @@ export interface FaceLivenessClassNames {
   overlay?: string | undefined;
   actions?: string | undefined;
   button?: string | undefined;
+  logo?: string | undefined;
+  /** Instruction / action panels of the fullscreen layout. */
+  panel?: string | undefined;
+}
+
+/** Layout of `FaceLiveness`, exposed as `data-layout` on the root element. */
+export type FaceLivenessLayout = "card" | "fullscreen";
+
+/** Logo given as an image. */
+export interface FaceLivenessLogoImage {
+  src: string;
+  alt: string;
+  /** Height of the image (number = px). Default: `32`. */
+  height?: number | string | undefined;
+}
+
+/** Logo: any React node, or an image description. */
+export type FaceLivenessLogo = ReactNode | FaceLivenessLogoImage;
+
+function isLogoImage(logo: FaceLivenessLogo): logo is FaceLivenessLogoImage {
+  return typeof logo === "object" && logo !== null && !isValidElement(logo) && !Array.isArray(logo) && "src" in logo;
 }
 
 export interface FaceLivenessProps extends UseFacialCheckOptions, FacialCheckConfigValue {
@@ -59,6 +80,16 @@ export interface FaceLivenessProps extends UseFacialCheckOptions, FacialCheckCon
   renderError?: (error: FacialCheckHookError | null, state: FaceLivenessRenderState) => ReactNode;
   /** Replaces the loading content. */
   renderLoading?: (state: FaceLivenessRenderState) => ReactNode;
+  /**
+   * `"card"` (default): the camera in a card with the instructions below it.
+   * `"fullscreen"`: the camera fills the screen (fixed, `inset: 0`), with the
+   * oval centered and the instructions and logo laid over it.
+   */
+  layout?: FaceLivenessLayout | undefined;
+  /** Brand logo: a React node, or `{ src, alt, height? }`. Nothing is rendered without it. */
+  logo?: FaceLivenessLogo | undefined;
+  /** Where the logo goes. Default: `"bottom"`. It never overlaps the oval or the instructions. */
+  logoPosition?: "top" | "bottom" | undefined;
   /** Extra content drawn over the camera (e.g. a custom guide). */
   children?: (state: FaceLivenessRenderState) => ReactNode;
 }
@@ -138,6 +169,10 @@ export function FaceLiveness(props: FaceLivenessProps) {
     texts: textsInput,
     locale,
     messages,
+    theme,
+    layout = "card",
+    logo,
+    logoPosition = "bottom",
     className,
     style,
     classNames = {},
@@ -154,6 +189,8 @@ export function FaceLiveness(props: FaceLivenessProps) {
     ...options
   } = props;
   const texts = useLivenessTexts({ texts: textsInput, locale, messages });
+  const { theme: resolvedTheme, vars: themeVars } = useThemeVars(theme);
+  const fullscreen = layout === "fullscreen";
 
   const [liveIssues, setLiveIssues] = useState<readonly FaceAnalysisIssue[]>([]);
   const [feedback, setFeedback] = useState<ChallengeFeedback>(null);
@@ -228,7 +265,7 @@ export function FaceLiveness(props: FaceLivenessProps) {
           gap: "0.75rem",
           padding: "1.5rem",
           textAlign: "center",
-          color: "#fff",
+          color: cssVar.onOverlay,
           background: cssVar.overlay,
         },
         undefined,
@@ -320,6 +357,118 @@ export function FaceLiveness(props: FaceLivenessProps) {
       break;
   }
 
+  const logoNode = logo === undefined || logo === null || logo === false ? null : (
+    <div
+      className={cx("fc-liveness__logo", classNames.logo)}
+      data-position={logoPosition}
+      style={sx(
+        { display: "flex", justifyContent: "center", alignItems: "center", flexShrink: 0, width: "100%", ...(fullscreen ? { position: "relative", zIndex: 1, color: cssVar.onOverlay } : null) },
+        undefined,
+        unstyled,
+      )}
+    >
+      {isLogoImage(logo) ? (
+        <img
+          src={logo.src}
+          alt={logo.alt}
+          style={
+            unstyled
+              ? logo.height === undefined
+                ? undefined
+                : { height: logo.height }
+              : { display: "block", height: logo.height ?? 32, width: "auto", maxWidth: "100%", objectFit: "contain" }
+          }
+        />
+      ) : (
+        logo
+      )}
+    </div>
+  );
+
+  const actionsStyle: CSSProperties = { display: "flex", flexDirection: "column", alignItems: "center", gap: "0.75rem", width: "100%" };
+
+  if (fullscreen) {
+    const panelStyle: CSSProperties = {
+      position: "relative",
+      zIndex: 1,
+      display: "flex",
+      flexDirection: "column",
+      alignItems: "center",
+      gap: "0.75rem",
+      width: "100%",
+      maxWidth: "28rem",
+      alignSelf: "center",
+      boxSizing: "border-box",
+      padding: "0.75rem 1rem",
+      borderRadius: cssVar.radius,
+      background: cssVar.background,
+      color: cssVar.text,
+      boxShadow: "0 4px 24px rgba(0, 0, 0, 0.25)",
+    };
+    const panel = (kind: "instructions" | "actions", content: ReactNode) => (
+      <div className={cx("fc-liveness__panel", `fc-liveness__${kind}`, classNames.panel, kind === "actions" && classNames.actions)} style={sx(panelStyle, undefined, unstyled)}>
+        {content}
+      </div>
+    );
+    const rootFullscreen: CSSProperties = {
+      position: "fixed",
+      inset: 0,
+      zIndex: 1000,
+      width: "100%",
+      height: "100%",
+      margin: 0,
+      overflow: "hidden",
+      boxSizing: "border-box",
+      fontFamily: cssVar.font,
+      color: cssVar.text,
+      background: "#000",
+      ...themeVars,
+    };
+    const stageStyle: CSSProperties = {
+      position: "absolute",
+      inset: 0,
+      display: "flex",
+      flexDirection: "column",
+      gap: "1rem",
+      boxSizing: "border-box",
+      padding:
+        "max(1rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right)) max(1rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left))",
+    };
+    return (
+      <ThemeScope value={resolvedTheme}>
+        <section
+          className={cx("fc-liveness", className)}
+          style={sx(rootFullscreen, style, unstyled)}
+          data-phase={phase}
+          data-status={state.status}
+          data-layout="fullscreen"
+          aria-label={texts.title}
+        >
+          <FaceCamera
+            videoRef={state.videoRef}
+            mirrored={mirrored}
+            label={texts.cameraLabel}
+            className={classNames.camera}
+            style={unstyled ? undefined : { position: "absolute", inset: 0, height: "100%", aspectRatio: "auto", borderRadius: 0 }}
+            unstyled={unstyled}
+          >
+            <div className="fc-liveness__stage" style={sx(stageStyle, undefined, unstyled)}>
+              {logoPosition === "top" && logoNode}
+              {phase === "capture" && panel("instructions", below)}
+              <div className="fc-liveness__frame" style={sx({ position: "relative", flex: "1 1 auto", minHeight: 0 }, undefined, unstyled)}>
+                <FaceGuide state={guideState} progress={challengeProgress} fit="contain" className={classNames.guide} unstyled={unstyled} />
+                {children?.(renderState)}
+              </div>
+              {cameraOverlay}
+              {phase !== "capture" && below !== null && panel("actions", below)}
+              {logoPosition === "bottom" && logoNode}
+            </div>
+          </FaceCamera>
+        </section>
+      </ThemeScope>
+    );
+  }
+
   const rootStyle: CSSProperties = {
     display: "flex",
     flexDirection: "column",
@@ -333,24 +482,33 @@ export function FaceLiveness(props: FaceLivenessProps) {
     fontFamily: cssVar.font,
     color: cssVar.text,
     background: cssVar.background,
+    ...themeVars,
   };
 
   return (
-    <section className={cx("fc-liveness", className)} style={sx(rootStyle, style, unstyled)} data-phase={phase} data-status={state.status} aria-label={texts.title}>
-      <FaceCamera videoRef={state.videoRef} mirrored={mirrored} label={texts.cameraLabel} className={classNames.camera} unstyled={unstyled}>
-        <FaceGuide state={guideState} progress={challengeProgress} className={classNames.guide} unstyled={unstyled} />
-        {cameraOverlay}
-        {children?.(renderState)}
-      </FaceCamera>
-      {below !== null && (
-        <div
-          className={cx("fc-liveness__actions", classNames.actions)}
-          style={sx({ display: "flex", flexDirection: "column", alignItems: "center", gap: "0.75rem", width: "100%" }, undefined, unstyled)}
-        >
-          {below}
-        </div>
-      )}
-    </section>
+    <ThemeScope value={resolvedTheme}>
+      <section
+        className={cx("fc-liveness", className)}
+        style={sx(rootStyle, style, unstyled)}
+        data-phase={phase}
+        data-status={state.status}
+        data-layout="card"
+        aria-label={texts.title}
+      >
+        {logoPosition === "top" && logoNode}
+        <FaceCamera videoRef={state.videoRef} mirrored={mirrored} label={texts.cameraLabel} className={classNames.camera} unstyled={unstyled}>
+          <FaceGuide state={guideState} progress={challengeProgress} className={classNames.guide} unstyled={unstyled} />
+          {cameraOverlay}
+          {children?.(renderState)}
+        </FaceCamera>
+        {below !== null && (
+          <div className={cx("fc-liveness__actions", classNames.actions)} style={sx(actionsStyle, undefined, unstyled)}>
+            {below}
+          </div>
+        )}
+        {logoPosition === "bottom" && logoNode}
+      </section>
+    </ThemeScope>
   );
 }
 
@@ -368,6 +526,6 @@ const spinnerStyle: CSSProperties = {
   height: "32px",
   borderRadius: "50%",
   border: "3px solid rgba(255, 255, 255, 0.35)",
-  borderTopColor: "#fff",
+  borderTopColor: cssVar.onOverlay,
   animation: "fc-spin 0.8s linear infinite",
 };

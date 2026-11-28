@@ -1,8 +1,11 @@
 import type { CSSProperties } from "react";
 
+import { defaultTheme as d } from "./theme";
+
 /**
  * Default look of the components. Every color / size reads a CSS variable,
- * so the theme can be changed from CSS:
+ * so the theme can be changed from CSS (or with the `theme` prop, which sets
+ * these variables on the root element):
  *
  * ```css
  * .my-liveness { --fc-primary: #7c3aed; --fc-radius: 8px; }
@@ -11,6 +14,7 @@ import type { CSSProperties } from "react";
  * | Variable | Default |
  * | --- | --- |
  * | `--fc-primary` | `#2563eb` |
+ * | `--fc-on-primary` | `#ffffff` |
  * | `--fc-success` | `#16a34a` |
  * | `--fc-warning` | `#d97706` |
  * | `--fc-error` | `#dc2626` |
@@ -19,23 +23,32 @@ import type { CSSProperties } from "react";
  * | `--fc-background` | `#ffffff` |
  * | `--fc-track` | `#e5e7eb` |
  * | `--fc-overlay` | `rgba(17, 24, 39, 0.55)` |
+ * | `--fc-on-overlay` | `#ffffff` |
  * | `--fc-radius` | `16px` |
  * | `--fc-max-width` | `480px` |
  * | `--fc-font` | `system-ui, sans-serif` |
+ * | `--fc-guide-color` | `rgba(255, 255, 255, 0.85)` |
+ * | `--fc-guide-width` | `4` |
+ * | `--fc-guide-dash` | `none` |
  */
 export const cssVar = {
-  primary: "var(--fc-primary, #2563eb)",
-  success: "var(--fc-success, #16a34a)",
-  warning: "var(--fc-warning, #d97706)",
-  error: "var(--fc-error, #dc2626)",
-  text: "var(--fc-text, #111827)",
-  muted: "var(--fc-muted, #6b7280)",
-  background: "var(--fc-background, #ffffff)",
-  track: "var(--fc-track, #e5e7eb)",
-  overlay: "var(--fc-overlay, rgba(17, 24, 39, 0.55))",
-  radius: "var(--fc-radius, 16px)",
-  maxWidth: "var(--fc-max-width, 480px)",
-  font: "var(--fc-font, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif)",
+  primary: `var(--fc-primary, ${d.colors.primary})`,
+  onPrimary: `var(--fc-on-primary, ${d.colors.onPrimary})`,
+  success: `var(--fc-success, ${d.colors.success})`,
+  warning: `var(--fc-warning, ${d.colors.warning})`,
+  error: `var(--fc-error, ${d.colors.error})`,
+  text: `var(--fc-text, ${d.colors.text})`,
+  muted: `var(--fc-muted, ${d.colors.muted})`,
+  background: `var(--fc-background, ${d.colors.background})`,
+  track: `var(--fc-track, ${d.colors.track})`,
+  overlay: `var(--fc-overlay, ${d.colors.overlay})`,
+  onOverlay: `var(--fc-on-overlay, ${d.colors.onOverlay})`,
+  radius: `var(--fc-radius, ${d.radius})`,
+  maxWidth: `var(--fc-max-width, ${d.maxWidth})`,
+  font: `var(--fc-font, ${d.font})`,
+  guideColor: `var(--fc-guide-color, ${d.guide.color})`,
+  guideWidth: `var(--fc-guide-width, ${d.guide.width})`,
+  guideDash: "var(--fc-guide-dash, none)",
 } as const;
 
 /** Joins class names, skipping empty values. */
@@ -54,7 +67,7 @@ export const buttonStyle: CSSProperties = {
   border: "none",
   borderRadius: "999px",
   background: cssVar.primary,
-  color: "#fff",
+  color: cssVar.onPrimary,
   font: "inherit",
   fontWeight: 600,
   fontSize: "1rem",
