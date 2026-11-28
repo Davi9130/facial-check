@@ -14,9 +14,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `FacialCheckProvider` to set `locale` / `texts` / `messages` for a whole tree (local props take precedence), plus `useLivenessTexts()` and `useFacialCheckConfig()` for custom UIs.
 - `resolveTexts(texts, { locale, messages })`, `getLocaleTexts()`, `resolveLocale()`, `mergeTexts()` and `formatText()` helpers.
 - `LivenessTexts.cameraLabel`: the accessible label of the camera preview, which was hardcoded in `FaceCamera`.
+- Typed themes: `FacialCheckTheme`, `defaultTheme` (the current look), `darkTheme`, `createTheme(partial, base?)`, `themeToCssVars()` and `useFacialCheckTheme()`. `theme` prop on `FaceLiveness`, `FaceCamera`, `FaceGuide`, `ChallengeInstructions`, `LivenessProgress` and `FacialCheckProvider` (props > provider > default), applied as `--fc-*` CSS variables.
+- New CSS variables `--fc-on-primary`, `--fc-on-overlay`, `--fc-guide-color`, `--fc-guide-width` and `--fc-guide-dash`, with defaults equal to the previous hardcoded values.
+- `layout="fullscreen"` on `FaceLiveness`: the camera fills the screen, the oval is centered and the instructions are shown over it.
+- `logo` (React node or `{ src, alt, height? }`) and `logoPosition` (`"bottom"` / `"top"`) on `FaceLiveness`.
+- `FaceGuide` `fit` prop (`"cover"` default, `"contain"`).
 
 ### Changed
 
+- The oval line width and dash of `FaceGuide` are now set through inline styles that read `--fc-guide-width` / `--fc-guide-dash`. Same look; a CSS rule on `.fc-guide__frame` that set `stroke-width` needs to set `--fc-guide-width` instead.
 - `LivenessTexts` gained the `cameraLabel` key. Code that builds a complete `LivenessTexts` object by hand needs to add it; partial `texts` overrides are unaffected. Default texts and behavior are unchanged.
 
 ## [0.1.0] - 2026-11-27

@@ -1,5 +1,5 @@
 import type { CSSProperties, ReactNode, Ref } from "react";
-import { useLivenessTexts, type FacialCheckConfigValue } from "./FacialCheckProvider";
+import { useLivenessTexts, useThemeVars, type FacialCheckConfigValue } from "./FacialCheckProvider";
 import { cx, cssVar, sx } from "./styles";
 
 export interface FaceCameraProps extends FacialCheckConfigValue {
@@ -60,11 +60,13 @@ export function FaceCamera({
   texts,
   locale,
   messages,
+  theme,
 }: FaceCameraProps) {
   const t = useLivenessTexts({ texts, locale, messages });
+  const { vars } = useThemeVars(theme);
   const mirror: CSSProperties = mirrored ? { transform: "scaleX(-1)" } : {};
   return (
-    <div className={cx("fc-camera", className)} style={sx(containerStyle, style, unstyled)} data-mirrored={mirrored || undefined}>
+    <div className={cx("fc-camera", className)} style={sx(vars ? { ...containerStyle, ...vars } : containerStyle, style, unstyled)} data-mirrored={mirrored || undefined}>
       <video
         ref={videoRef}
         className={cx("fc-camera__video", videoClassName)}

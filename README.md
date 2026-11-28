@@ -23,6 +23,7 @@ SDK for camera capture, face detection, facial analysis and Face Liveness flows 
 - [Programmatic API](#programmatic-api)
 - [React API](#react-api)
 - [Texts and languages (i18n)](#texts-and-languages-i18n)
+- [Theme, layout and logo](#theme-layout-and-logo)
 - [Headless API (hooks)](#headless-api-hooks)
 - [Available challenges](#available-challenges)
 - [Events](#events)
@@ -258,19 +259,19 @@ Props are every `FacialCheckConfig` option, every `useFacialCheck` callback (`on
 | `locale` | `"pt-BR"` | `"pt-BR"`, `"en"`, `"es"`, a registered code, or `"auto"` (`navigator.language`). See [Texts and languages](#texts-and-languages-i18n). |
 | `texts` | — | Partial `LivenessTexts` applied on top of the locale, to reword any text. |
 | `messages` | — | Extra (or reworded) locales by code, e.g. `{ fr: { … } }`. |
+| `theme` | `defaultTheme` | `FacialCheckTheme` (e.g. `darkTheme`) or a partial theme. See [Theme, layout and logo](#theme-layout-and-logo). |
+| `layout` | `"card"` | `"card"` or `"fullscreen"` (camera fills the screen, oval centered, instructions over it). |
+| `logo` | — | Brand logo: a React node or `{ src, alt, height? }`. Nothing is rendered without it. |
+| `logoPosition` | `"bottom"` | `"bottom"` or `"top"`. |
 | `mirrored` | `true` | Mirror the preview (selfie view). |
 | `showProgress` | `true` | Show the progress bar. |
 | `feedbackMs` | `900` | How long the per-challenge feedback stays visible. |
-| `className`, `style`, `classNames` | — | Classes for the root and the inner parts (`camera`, `guide`, `instructions`, `progress`, `overlay`, `actions`, `button`). |
+| `className`, `style`, `classNames` | — | Classes for the root and the inner parts (`camera`, `guide`, `instructions`, `progress`, `overlay`, `actions`, `button`, `logo`, `panel`). |
 | `unstyled` | `false` | Drop all default inline styles and style everything yourself. |
 | `renderStart`, `renderLoading`, `renderSuccess`, `renderFailure`, `renderError` | — | Replace the content of each screen. |
 | `children` | — | Render prop drawn over the camera, for example a custom guide. |
 
-**Theming.** The default styles read CSS custom properties: `--fc-primary`, `--fc-success`, `--fc-warning`, `--fc-error`, `--fc-text`, `--fc-muted`, `--fc-background`, `--fc-track`, `--fc-overlay`, `--fc-radius`, `--fc-max-width` and `--fc-font`.
-
-```css
-.my-liveness { --fc-primary: #7c3aed; --fc-radius: 24px; }
-```
+**Theme, layout and logo.** Use the `theme`, `layout` and `logo` props, or plain CSS custom properties. See [Theme, layout and logo](#theme-layout-and-logo).
 
 **Texts and languages.** Every text can be translated or reworded: see [Texts and languages (i18n)](#texts-and-languages-i18n).
 
@@ -350,6 +351,63 @@ No other key has placeholders. The JSDoc of `LivenessTexts` describes where each
 **Exports.** `LivenessTexts`, `LivenessTextsInput`, `LivenessLocale`, `LocaleMessages`, `BuiltinLocale`, the locale objects `ptBR`, `en` and `es`, the `locales` map, `DEFAULT_TEXTS` (= `ptBR`), `DEFAULT_LOCALE`, `resolveTexts`, `getLocaleTexts`, `resolveLocale`, `mergeTexts`, `registerLocale`, `unregisterLocale`, `formatText`, `FacialCheckProvider`, `useFacialCheckConfig` and `useLivenessTexts`.
 
 Each locale is its own side-effect-free module (the package is `sideEffects: false`). The built-in components resolve `locale` codes at runtime, so they always include the three built-in locales (about 0.7–0.8 KB gzipped each); in a fully custom UI, importing only the locale objects you use lets the bundler drop the others.
+
+## Theme, layout and logo
+
+### Theme
+
+With no props, the components keep their default look (`defaultTheme`). A theme is a typed object:
+
+| Token | Description |
+| --- | --- |
+| `colors.primary` / `colors.onPrimary` | Buttons, the frame when the face is ready, action instructions / text on `primary`. |
+| `colors.success`, `colors.warning`, `colors.error` | Challenge done and progress / face adjustments / errors. |
+| `colors.text`, `colors.muted`, `colors.background` | Main text, secondary text, component (and fullscreen panel) background. |
+| `colors.overlay` / `colors.onOverlay` | Dimmed area around the oval and screens over the camera / their text. |
+| `colors.track` | Empty part of the progress bar. |
+| `radius`, `font`, `maxWidth` | Border radius, font family, max width of the card layout. |
+| `guide.color`, `guide.width`, `guide.style` | Oval frame: color while no face is ready, line width (in units of the 300-wide frame), `"solid"`, `"dashed"` or `"dotted"`. |
+
+```tsx
+import { FaceLiveness, FacialCheckProvider, createTheme, darkTheme } from "facial-check/react";
+
+const brand = createTheme({ colors: { primary: "#7c3aed" }, guide: { style: "dashed" } });
+
+<FaceLiveness theme={brand} />;
+<FaceLiveness theme={darkTheme} />;
+<FaceLiveness theme={{ colors: { primary: "#e11d48" } }} />;   {/* partial themes work too */}
+
+// For the whole tree (building blocks included):
+<FacialCheckProvider theme={darkTheme}>
+  <FaceLiveness />
+</FacialCheckProvider>;
+```
+
+- `createTheme(partial, base = defaultTheme)` deep-merges a partial theme over a base (use `darkTheme` as the base for a dark variant).
+- Precedence: component prop > `FacialCheckProvider` (nested providers merge) > `defaultTheme`. `useFacialCheckTheme(theme?)` returns the resolved theme for a custom UI.
+- `defaultTheme` and `darkTheme` keep text, secondary text, buttons and action instructions at a contrast of at least 4.5:1. In the fullscreen layout, instructions sit on a `background` panel, so they stay readable over any camera image.
+
+**Plain CSS.** The theme is applied as CSS custom properties on the root element (`themeToCssVars(theme)` returns them). Without a `theme` prop or provider, nothing is set, so plain CSS still works:
+
+```css
+.my-liveness { --fc-primary: #7c3aed; --fc-radius: 24px; }
+```
+
+Variables: `--fc-primary`, `--fc-on-primary`, `--fc-success`, `--fc-warning`, `--fc-error`, `--fc-text`, `--fc-muted`, `--fc-background`, `--fc-track`, `--fc-overlay`, `--fc-on-overlay`, `--fc-radius`, `--fc-max-width`, `--fc-font`, `--fc-guide-color`, `--fc-guide-width` and `--fc-guide-dash` (a `stroke-dasharray`). With a theme, override a single variable through `style={{ "--fc-radius": "4px" }}`.
+
+### Layout
+
+- `layout="card"` (default): camera in a card, instructions and progress below it.
+- `layout="fullscreen"`: the camera fills the screen (`position: fixed; inset: 0`), the oval is centered and never cropped, the instructions and progress sit in a panel at the top, and the buttons sit in a panel at the bottom. Safe-area insets are respected on phones. The root gets `data-layout="fullscreen"`. Leaving fullscreen is up to the app (render the component conditionally, or switch `layout`).
+
+### Logo
+
+```tsx
+<FaceLiveness layout="fullscreen" logo={{ src: "/logo.svg", alt: "Acme", height: 28 }} />
+<FaceLiveness logo={<AcmeLogo />} logoPosition="top" />
+```
+
+`logo` takes any React node or `{ src, alt, height? }` (default height 32px). `logoPosition` is `"bottom"` (default) or `"top"`. Without `logo`, nothing is rendered. The logo has its own row, outside the oval area and the instruction panels, so it never covers them. In fullscreen, its text color is `colors.onOverlay` (use `currentColor` in an SVG logo to follow it).
 
 ## Headless API (hooks)
 
@@ -532,7 +590,7 @@ A `PAD_ERROR` keeps the challenge verdict and sets `pad` to `null`. In React, `i
 | Basic detection (box and per-frame metrics) | `useFaceCamera`, `useFaceDetection`, `FaceCamera` |
 | Face capture (photo only when the face is ready) | `useFaceCamera().captureFrame`, `useFaceDetection`, `FaceGuide` |
 | Challenges | `useLivenessChallenges`, `useFaceDetection`, `LivenessProgress` |
-| Full liveness | `FaceLiveness` |
+| Full liveness (layout toggle card / fullscreen, example logo) | `FaceLiveness` (`layout`, `logo`, `logoPosition`) |
 | Headless | `useFacialCheck` |
 | PAD integration (fake provider) | `PresentationAttackDetector`, `PadProvider`, `padDetector` |
 
@@ -544,7 +602,7 @@ npm run setup                     # downloads/copies the models into public/
 npm run dev                       # http://localhost:5173
 ```
 
-The header has an "Idioma do SDK" selector (pt-BR, en, es, auto) that wraps every example in a `FacialCheckProvider`.
+The header has an "Idioma do SDK" selector (pt-BR, en, es, auto) and a "Tema do SDK" selector (default, `darkTheme`, and a custom `createTheme`) applied to every example through a `FacialCheckProvider`.
 
 ## Limitations
 

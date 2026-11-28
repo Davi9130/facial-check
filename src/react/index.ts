@@ -31,3 +31,8 @@ export type { LivenessLocale, LivenessTexts, LivenessTextsInput, LivenessTextsOp
 export { en, es, locales, ptBR, type BuiltinLocale } from "./locales";
 export { FacialCheckProvider, useFacialCheckConfig, useLivenessTexts } from "./FacialCheckProvider";
 export type { FacialCheckConfigValue, FacialCheckProviderProps } from "./FacialCheckProvider";
+// Theme, layout and logo
+export { createTheme, darkTheme, defaultTheme, themeStyle, themeToCssVars } from "./theme";
+export type { FaceGuideLineStyle, FacialCheckTheme, FacialCheckThemeColors, FacialCheckThemeGuide, FacialCheckThemeInput } from "./theme";
+export { useFacialCheckTheme } from "./FacialCheckProvider";
+export type { FaceLivenessLayout, FaceLivenessLogo, FaceLivenessLogoImage } from "./FaceLiveness";

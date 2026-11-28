@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { FacialCheckResult } from "facial-check";
-import { FaceLiveness } from "facial-check/react";
+import { FaceLiveness, type FaceLivenessLayout } from "facial-check/react";
+import { ExampleLogo } from "../brand/ExampleLogo";
 import type { ExampleProps } from "../App";
 import { engineOptions } from "../engine";
 import { ResultView } from "./ResultView";
@@ -10,10 +11,21 @@ export function LivenessExample({ engine }: ExampleProps) {
   const [result, setResult] = useState<FacialCheckResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [warning, setWarning] = useState<string | null>(null);
+  const [layout, setLayout] = useState<FaceLivenessLayout>("card");
+  const [showLogo, setShowLogo] = useState(true);
+  const [logoPosition, setLogoPosition] = useState<"bottom" | "top">("bottom");
 
   return (
     <div className="split">
+      {layout === "fullscreen" && (
+        <button type="button" className="fullscreen-close" onClick={() => setLayout("card")}>
+          Sair da tela cheia
+        </button>
+      )}
       <FaceLiveness
+        layout={layout}
+        logo={showLogo ? <ExampleLogo /> : undefined}
+        logoPosition={logoPosition}
         engine={engine}
         {...engineOptions}
         challenges={["blink", "open-mouth", "turn-left", "turn-right"]}
@@ -28,6 +40,29 @@ export function LivenessExample({ engine }: ExampleProps) {
         onWarning={(w) => setWarning(`${w.code}: ${w.challenges.join(", ")}`)}
       />
       <aside className="panel">
+        <h2>Aparência</h2>
+        <div className="actions">
+          <label className="field">
+            Layout
+            <select value={layout} onChange={(e) => setLayout(e.target.value as FaceLivenessLayout)}>
+              <option value="card">card</option>
+              <option value="fullscreen">fullscreen</option>
+            </select>
+          </label>
+          <label className="field">
+            Logo
+            <select value={showLogo ? logoPosition : "none"} onChange={(e) => {
+              const value = e.target.value;
+              setShowLogo(value !== "none");
+              if (value !== "none") setLogoPosition(value as "bottom" | "top");
+            }}>
+              <option value="bottom">embaixo</option>
+              <option value="top">em cima</option>
+              <option value="none">sem logo</option>
+            </select>
+          </label>
+        </div>
+        <p className="muted">O tema é escolhido no topo da página (FacialCheckProvider).</p>
         <h2>Callbacks</h2>
         {error && <p role="alert" className="error">onError → {error}</p>}
         {warning && <p className="muted">onWarning → {warning} (não suportado por esta engine)</p>}
