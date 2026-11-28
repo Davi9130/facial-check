@@ -13,6 +13,12 @@ export {
   type FaceApiLandmarkModel,
 } from "../engines/FaceApiEngine";
 export {
+  FACE_API_SUPPORTED_CHALLENGES,
+  engineSupportedChallenges,
+  filterChallengesForEngine,
+  type EngineChallengeSelection,
+} from "../engines/capabilities";
+export {
   MediaPipeEngine,
   MEDIAPIPE_MODEL_FILES,
   type MediaPipeDelegate,

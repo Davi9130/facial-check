@@ -9,6 +9,7 @@ import type {
   FacePoint,
 } from "../types/face.types";
 import { FaceEngineError, type FaceEngine } from "./FaceEngine";
+import { FACE_API_SUPPORTED_CHALLENGES } from "./capabilities";
 import { getImageSize } from "./frame";
 
 type FaceApiModule = typeof FaceApi;
@@ -59,9 +60,13 @@ interface LoadedNets {
  * engine don't download it. Each instance owns its networks (it does not use
  * face-api's global `nets`), so disposing one engine never affects another.
  * Frames are processed locally and never leave the browser.
+ *
+ * Does not support the `blink` challenge: its landmarks don't follow the
+ * eyelids closely enough (see `FACE_API_SUPPORTED_CHALLENGES`).
  */
 export class FaceApiEngine implements FaceEngine {
   readonly name = ENGINE_NAME;
+  readonly supportedChallenges = FACE_API_SUPPORTED_CHALLENGES;
 
   private readonly modelBaseUrl: string;
   private readonly inputSize: number;

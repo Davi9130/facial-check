@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import { FacialCheck } from "../../src/core/FacialCheck";
 import { FacialCheckError } from "../../src/core/FacialCheckError";
+import { FACE_API_SUPPORTED_CHALLENGES } from "../../src/engines/capabilities";
 import { FaceEngineError } from "../../src/engines/FaceEngine";
+import type { FacialCheckWarning } from "../../src/types/session.types";
 import { PresentationAttackDetector } from "../../src/pad/PresentationAttackDetector";
 import { StaticPadProvider } from "../../src/pad/PadProvider";
 import type { ChallengeType } from "../../src/types/challenge.types";
@@ -367,5 +369,82 @@ describe("FacialCheck — configuration", () => {
     expect(attach.mock.calls[0]?.[0]).toBeInstanceOf(HTMLVideoElement);
     t.facialCheck.attachVideo(t.video);
     expect(attach).toHaveBeenLastCalledWith(t.video);
+  });
+});
+
+describe("FacialCheck — challenges by engine (blink is not supported by face-api.js)", () => {
+  const NO_BLINK = { name: "face-api", supportedChallenges: FACE_API_SUPPORTED_CHALLENGES };
+
+  async function sessionTypes(t: ReturnType<typeof setup>): Promise<ChallengeType[]> {
+    await t.facialCheck.start();
+    await t.play(["neutral"]);
+    const types = t.facialCheck.getResults().challenges.challenges.map((c) => c.type);
+    t.facialCheck.stop();
+    return types;
+  }
+
+  it("never draws blink from the default pool with an engine without blink, and warns about nothing", async () => {
+    const t = setup({ randomChallenges: true, random: seeded(3), count: 3 }, NO_BLINK);
+    const warnings: FacialCheckWarning[] = [];
+    t.facialCheck.on("warning", (w) => warnings.push(w));
+    for (let i = 0; i < 30; i += 1) {
+      const types = await sessionTypes(t);
+      expect(types).toHaveLength(3);
+      expect(types).not.toContain("blink");
+    }
+    expect(t.facialCheck.unsupportedChallenges).toEqual([]);
+    expect(warnings).toEqual([]);
+  });
+
+  it("skips an explicitly requested blink, exposes it and emits a warning on every start()", async () => {
+    const t = setup({ challenges: TYPES, randomChallenges: true, random: seeded(11) }, NO_BLINK);
+    const warnings: FacialCheckWarning[] = [];
+    t.facialCheck.on("warning", (w) => warnings.push(w));
+    expect(t.facialCheck.unsupportedChallenges).toEqual(["blink"]);
+    for (let i = 0; i < 10; i += 1) {
+      expect((await sessionTypes(t)).sort()).toEqual(["open-mouth", "turn-left", "turn-right"]);
+    }
+    expect(warnings).toHaveLength(10);
+    expect(warnings[0]).toMatchObject({ code: "UNSUPPORTED_CHALLENGES", engine: "face-api", challenges: ["blink"] });
+  });
+
+  it("caps count to the supported challenges left", async () => {
+    const t = setup({ challenges: ["blink", "smile", "turn-left"], count: 3 }, NO_BLINK);
+    expect(await sessionTypes(t)).toEqual(["smile", "turn-left"]);
+  });
+
+  it("still validates count against the requested challenges", () => {
+    const create = () => setup({ challenges: ["blink", "smile"], count: 3 }, NO_BLINK);
+    expect(create).toThrow(expect.objectContaining({ code: "INVALID_CONFIG" }));
+  });
+
+  it("rejects with INVALID_CONFIG when only unsupported challenges are requested", () => {
+    expect(() => setup({ challenges: ["blink"] }, NO_BLINK)).toThrow(expect.objectContaining({ code: "INVALID_CONFIG" }));
+    expect(() => new FacialCheck({ engine: "face-api", challenges: ["blink"] })).toThrow(
+      expect.objectContaining({ code: "INVALID_CONFIG" }),
+    );
+  });
+
+  it("keeps blink, without warnings, with an engine that supports it (MediaPipe-like)", async () => {
+    const t = setup({ challenges: TYPES, randomChallenges: true, random: seeded(5) }, { name: "mediapipe" });
+    const warnings: FacialCheckWarning[] = [];
+    t.facialCheck.on("warning", (w) => warnings.push(w));
+    expect((await sessionTypes(t)).sort()).toEqual([...TYPES].sort());
+    expect(t.facialCheck.unsupportedChallenges).toEqual([]);
+    expect(warnings).toEqual([]);
+  });
+
+  it("the built-in engines: face-api.js drops blink, MediaPipe keeps it", () => {
+    expect(new FacialCheck({ challenges: TYPES }).unsupportedChallenges).toEqual(["blink"]);
+    expect(new FacialCheck({ engine: "face-api", challenges: TYPES }).unsupportedChallenges).toEqual(["blink"]);
+    expect(new FacialCheck({ engine: "mediapipe", challenges: TYPES }).unsupportedChallenges).toEqual([]);
+  });
+
+  it("runs a blink session to completion with an engine that supports it", async () => {
+    const t = setup({ challenges: ["blink"] }, { name: "mediapipe" });
+    await t.facialCheck.start();
+    await t.play(["neutral"]);
+    await t.play(PERFORM.blink);
+    expect(t.facialCheck.getStatus()).toBe("completed");
   });
 });

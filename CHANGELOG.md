@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- **`blink` is no longer run with the face-api.js engine.** Its 68 landmarks don't follow the eyelids (the eye aspect ratio drops only ~8–13% during a blink), so the challenge could never be completed. With face-api.js, `blink` is left out of the default pool, and when listed in `challenges` it is skipped with a `warning` event. `challenges: ["blink"]` alone now throws `INVALID_CONFIG`. MediaPipe is unchanged.
+
+### Added
+
+- `FaceEngine.supportedChallenges` (optional), `FACE_API_SUPPORTED_CHALLENGES`, `engineSupportedChallenges()` and `filterChallengesForEngine()`.
+- `FacialCheck.unsupportedChallenges`, the `warning` event (`UNSUPPORTED_CHALLENGES`) and `onWarning` in `useFacialCheck` / `<FaceLiveness>`.
+
 ## [0.1.0] - 2026-11-27
 
 First public release.
