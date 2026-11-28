@@ -1,7 +1,8 @@
 import type { CSSProperties, ReactNode, Ref } from "react";
+import { useLivenessTexts, type FacialCheckConfigValue } from "./FacialCheckProvider";
 import { cx, cssVar, sx } from "./styles";
 
-export interface FaceCameraProps {
+export interface FaceCameraProps extends FacialCheckConfigValue {
   /**
    * Ref of the `<video>`: pass the `videoRef` of `useFacialCheck`,
    * `useFaceCamera` or `useFaceDetection`.
@@ -17,7 +18,7 @@ export interface FaceCameraProps {
   videoStyle?: CSSProperties | undefined;
   /** Drop the default inline styles (keep only `className` / `style`). */
   unstyled?: boolean | undefined;
-  /** Accessible label of the preview. Default: `"Pré-visualização da câmera"`. */
+  /** Accessible label of the preview. Default: `texts.cameraLabel` of the locale. */
   label?: string | undefined;
 }
 
@@ -55,8 +56,12 @@ export function FaceCamera({
   videoClassName,
   videoStyle,
   unstyled,
-  label = "Pré-visualização da câmera",
+  label,
+  texts,
+  locale,
+  messages,
 }: FaceCameraProps) {
+  const t = useLivenessTexts({ texts, locale, messages });
   const mirror: CSSProperties = mirrored ? { transform: "scaleX(-1)" } : {};
   return (
     <div className={cx("fc-camera", className)} style={sx(containerStyle, style, unstyled)} data-mirrored={mirrored || undefined}>
@@ -64,7 +69,7 @@ export function FaceCamera({
         ref={videoRef}
         className={cx("fc-camera__video", videoClassName)}
         style={sx({ ...videoBaseStyle, ...mirror }, videoStyle, unstyled)}
-        aria-label={label}
+        aria-label={label ?? t.cameraLabel}
         autoPlay
         muted
         playsInline

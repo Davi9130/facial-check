@@ -1,0 +1,43 @@
+import type { LivenessTexts } from "../texts";
+
+/** English. */
+export const en: LivenessTexts = {
+  title: "Face verification",
+  description: "Place your face inside the frame and follow the instructions.",
+  start: "Start verification",
+  retry: "Try again",
+  loading: "Loading…",
+  openingCamera: "Opening the camera…",
+  waitingFace: "Place your face inside the frame",
+  analyzing: "Analyzing…",
+  success: "Verification complete",
+  failure: "We couldn't complete the verification",
+  stopped: "Verification stopped",
+  challengeDone: "Well done!",
+  challengeRetry: "We didn't detect the movement. Let's try again.",
+  step: "Step {current} of {total}",
+  progressLabel: "Verification progress",
+  cameraLabel: "Camera preview",
+  permissionDenied: "Allow camera access in your browser settings to continue.",
+  cameraNotFound: "No camera was found on this device.",
+  cameraError: "We couldn't access the camera.",
+  engineError: "We couldn't load face detection.",
+  genericError: "An unexpected error occurred.",
+  challenges: {
+    blink: "Blink your eyes",
+    "open-mouth": "Open your mouth",
+    smile: "Smile",
+    "turn-left": "Turn your head to the left",
+    "turn-right": "Turn your head to the right",
+    "head-tilt": "Tilt your head to the side",
+  },
+  issues: {
+    "no-face": "Place your face inside the frame",
+    "multiple-faces": "Only one person should be on camera",
+    "not-centered": "Center your face in the frame",
+    "too-close": "Move your face a little farther away",
+    "too-far": "Move your face closer to the camera",
+    "partially-visible": "Keep your whole face visible",
+    unstable: "Hold your face still",
+  },
+};

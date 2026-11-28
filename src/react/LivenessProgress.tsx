@@ -1,17 +1,17 @@
 import type { CSSProperties } from "react";
 import { cssVar, cx, sx } from "./styles";
-import { formatText, resolveTexts, type LivenessTextsInput } from "./texts";
+import { useLivenessTexts, type FacialCheckConfigValue } from "./FacialCheckProvider";
+import { formatText } from "./texts";
 
-export interface LivenessProgressProps {
+export interface LivenessProgressProps extends FacialCheckConfigValue {
   /** Overall progress, from 0 to 100. */
   progress: number;
-  /** Challenges of the session (shows the "Etapa x de y" label and the step dots). */
+  /** Challenges of the session (shows the step label, e.g. "Etapa x de y", and the step dots). */
   total?: number | undefined;
   /** Challenges completed so far. */
   completed?: number | undefined;
   /** Show the step label. Default: `true` when `total` is given. */
   showSteps?: boolean | undefined;
-  texts?: LivenessTextsInput | undefined;
   className?: string | undefined;
   style?: CSSProperties | undefined;
   unstyled?: boolean | undefined;
@@ -26,11 +26,13 @@ export function LivenessProgress({
   completed = 0,
   showSteps,
   texts,
+  locale,
+  messages,
   className,
   style,
   unstyled,
 }: LivenessProgressProps) {
-  const t = resolveTexts(texts);
+  const t = useLivenessTexts({ texts, locale, messages });
   const percent = Math.round(clamp(progress));
   const steps = showSteps ?? total !== undefined;
   const current = total ? Math.min(total, completed + (percent >= 100 ? 0 : 1)) : 0;

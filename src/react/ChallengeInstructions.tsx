@@ -3,7 +3,8 @@ import type { FaceAnalysisIssue } from "../types/analysis.types";
 import type { ChallengeType } from "../types/challenge.types";
 import type { FacialCheckStatus } from "../types/session.types";
 import { cssVar, cx, sx } from "./styles";
-import { resolveTexts, type LivenessTexts, type LivenessTextsInput } from "./texts";
+import { useLivenessTexts, type FacialCheckConfigValue } from "./FacialCheckProvider";
+import { resolveTexts, type LivenessTexts } from "./texts";
 
 /** Short feedback shown after an attempt: movement confirmed or attempt failed. */
 export type ChallengeFeedback = "done" | "retry" | null;
@@ -62,8 +63,7 @@ export function getInstruction(input: InstructionInput, texts: LivenessTexts = r
   }
 }
 
-export interface ChallengeInstructionsProps extends InstructionInput {
-  texts?: LivenessTextsInput | undefined;
+export interface ChallengeInstructionsProps extends InstructionInput, FacialCheckConfigValue {
   className?: string | undefined;
   style?: CSSProperties | undefined;
   unstyled?: boolean | undefined;
@@ -77,8 +77,8 @@ const TONE_COLORS: Record<InstructionTone, string> = {
 };
 
 /** Dynamic instruction for the current state, announced to screen readers. */
-export function ChallengeInstructions({ texts, className, style, unstyled, ...input }: ChallengeInstructionsProps) {
-  const instruction = getInstruction(input, resolveTexts(texts));
+export function ChallengeInstructions({ texts, locale, messages, className, style, unstyled, ...input }: ChallengeInstructionsProps) {
+  const instruction = getInstruction(input, useLivenessTexts({ texts, locale, messages }));
   const base: CSSProperties = {
     margin: 0,
     minHeight: "1.5em",

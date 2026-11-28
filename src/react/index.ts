@@ -15,4 +15,19 @@ export { FaceGuide, type FaceGuideProps, type FaceGuideState } from "./FaceGuide
 export { ChallengeInstructions, getInstruction } from "./ChallengeInstructions";
 export type { ChallengeFeedback, ChallengeInstructionsProps, Instruction, InstructionInput, InstructionTone } from "./ChallengeInstructions";
 export { LivenessProgress, type LivenessProgressProps } from "./LivenessProgress";
-export { DEFAULT_TEXTS, resolveTexts, type LivenessTexts, type LivenessTextsInput } from "./texts";
+// i18n — texts, locales and provider
+export {
+  DEFAULT_LOCALE,
+  DEFAULT_TEXTS,
+  formatText,
+  getLocaleTexts,
+  mergeTexts,
+  registerLocale,
+  resolveLocale,
+  resolveTexts,
+  unregisterLocale,
+} from "./texts";
+export type { LivenessLocale, LivenessTexts, LivenessTextsInput, LivenessTextsOptions, LocaleMessages } from "./texts";
+export { en, es, locales, ptBR, type BuiltinLocale } from "./locales";
+export { FacialCheckProvider, useFacialCheckConfig, useLivenessTexts } from "./FacialCheckProvider";
+export type { FacialCheckConfigValue, FacialCheckProviderProps } from "./FacialCheckProvider";

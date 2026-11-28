@@ -1,0 +1,43 @@
+import type { LivenessTexts } from "../texts";
+
+/** Spanish. */
+export const es: LivenessTexts = {
+  title: "Verificación facial",
+  description: "Coloca tu rostro dentro del marco y sigue las instrucciones.",
+  start: "Iniciar verificación",
+  retry: "Intentar de nuevo",
+  loading: "Cargando…",
+  openingCamera: "Abriendo la cámara…",
+  waitingFace: "Coloca tu rostro dentro del marco",
+  analyzing: "Analizando…",
+  success: "Verificación completada",
+  failure: "No fue posible completar la verificación",
+  stopped: "Verificación interrumpida",
+  challengeDone: "¡Muy bien!",
+  challengeRetry: "No detectamos el movimiento. Intentémoslo de nuevo.",
+  step: "Paso {current} de {total}",
+  progressLabel: "Progreso de la verificación",
+  cameraLabel: "Vista previa de la cámara",
+  permissionDenied: "Permite el acceso a la cámara en la configuración del navegador para continuar.",
+  cameraNotFound: "No se encontró ninguna cámara en este dispositivo.",
+  cameraError: "No fue posible acceder a la cámara.",
+  engineError: "No fue posible cargar la detección facial.",
+  genericError: "Ocurrió un error inesperado.",
+  challenges: {
+    blink: "Parpadea",
+    "open-mouth": "Abre la boca",
+    smile: "Sonríe",
+    "turn-left": "Gira la cabeza hacia la izquierda",
+    "turn-right": "Gira la cabeza hacia la derecha",
+    "head-tilt": "Inclina la cabeza hacia un lado",
+  },
+  issues: {
+    "no-face": "Coloca tu rostro dentro del marco",
+    "multiple-faces": "Solo una persona debe aparecer en la cámara",
+    "not-centered": "Centra tu rostro en el marco",
+    "too-close": "Aleja un poco el rostro",
+    "too-far": "Acerca el rostro a la cámara",
+    "partially-visible": "Deja todo el rostro visible",
+    unstable: "Mantén el rostro quieto",
+  },
+};

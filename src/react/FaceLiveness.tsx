@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { isCameraError } from "../camera/CameraErrors";
 import type { FaceAnalysis, FaceAnalysisIssue } from "../types/analysis.types";
 import type { ChallengeCompletedEvent, ChallengeFailedEvent } from "../types/challenge.types";
@@ -9,7 +9,8 @@ import { FaceGuide, type FaceGuideState } from "./FaceGuide";
 import { useFacialCheck, type FacialCheckHookError, type UseFacialCheckOptions, type UseFacialCheckResult } from "./hooks";
 import { LivenessProgress } from "./LivenessProgress";
 import { buttonStyle, cssVar, cx, sx } from "./styles";
-import { resolveTexts, type LivenessTexts, type LivenessTextsInput } from "./texts";
+import { useLivenessTexts, type FacialCheckConfigValue } from "./FacialCheckProvider";
+import { resolveTexts, type LivenessTexts } from "./texts";
 
 /** Screen shown by `FaceLiveness`, exposed as `data-phase` on the root element. */
 export type LivenessPhase = "start" | "loading" | "capture" | "analyzing" | "success" | "failure" | "error";
@@ -36,9 +37,7 @@ export interface FaceLivenessClassNames {
   button?: string | undefined;
 }
 
-export interface FaceLivenessProps extends UseFacialCheckOptions {
-  /** Texts shown to the user (pt-BR by default). */
-  texts?: LivenessTextsInput | undefined;
+export interface FaceLivenessProps extends UseFacialCheckOptions, FacialCheckConfigValue {
   className?: string | undefined;
   style?: CSSProperties | undefined;
   classNames?: FaceLivenessClassNames | undefined;
@@ -137,6 +136,8 @@ const sameIssues = (a: readonly FaceAnalysisIssue[], b: readonly FaceAnalysisIss
 export function FaceLiveness(props: FaceLivenessProps) {
   const {
     texts: textsInput,
+    locale,
+    messages,
     className,
     style,
     classNames = {},
@@ -152,7 +153,7 @@ export function FaceLiveness(props: FaceLivenessProps) {
     children,
     ...options
   } = props;
-  const texts = useMemo(() => resolveTexts(textsInput), [textsInput]);
+  const texts = useLivenessTexts({ texts: textsInput, locale, messages });
 
   const [liveIssues, setLiveIssues] = useState<readonly FaceAnalysisIssue[]>([]);
   const [feedback, setFeedback] = useState<ChallengeFeedback>(null);
@@ -275,7 +276,7 @@ export function FaceLiveness(props: FaceLivenessProps) {
             challenge={state.currentChallenge}
             faceIssues={issues}
             feedback={feedback}
-            texts={textsInput}
+            texts={texts}
             unstyled={unstyled}
           />
           {showProgress && (
@@ -285,7 +286,7 @@ export function FaceLiveness(props: FaceLivenessProps) {
               total={state.progressDetails?.total}
               completed={state.progressDetails?.completed}
               showSteps={state.progressDetails !== null}
-              texts={textsInput}
+              texts={texts}
               unstyled={unstyled}
             />
           )}
@@ -336,7 +337,7 @@ export function FaceLiveness(props: FaceLivenessProps) {
 
   return (
     <section className={cx("fc-liveness", className)} style={sx(rootStyle, style, unstyled)} data-phase={phase} data-status={state.status} aria-label={texts.title}>
-      <FaceCamera videoRef={state.videoRef} mirrored={mirrored} className={classNames.camera} unstyled={unstyled}>
+      <FaceCamera videoRef={state.videoRef} mirrored={mirrored} label={texts.cameraLabel} className={classNames.camera} unstyled={unstyled}>
         <FaceGuide state={guideState} progress={challengeProgress} className={classNames.guide} unstyled={unstyled} />
         {cameraOverlay}
         {children?.(renderState)}

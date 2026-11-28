@@ -6,6 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- i18n for every text of the React components. Built-in locales `pt-BR` (default), `en` and `es`, exported as `ptBR`, `en`, `es` and `locales`.
+- `locale` prop (`"pt-BR"`, `"en"`, `"es"`, a registered code or `"auto"`) and `messages` prop on `FaceLiveness`, `ChallengeInstructions`, `LivenessProgress` and `FaceCamera`. The partial `texts` prop now applies on top of the chosen locale.
+- `registerLocale()` / `unregisterLocale()` for extra locales. Missing keys fall back to pt-BR; codes fall back to the base language (`en-US` → `en`).
+- `FacialCheckProvider` to set `locale` / `texts` / `messages` for a whole tree (local props take precedence), plus `useLivenessTexts()` and `useFacialCheckConfig()` for custom UIs.
+- `resolveTexts(texts, { locale, messages })`, `getLocaleTexts()`, `resolveLocale()`, `mergeTexts()` and `formatText()` helpers.
+- `LivenessTexts.cameraLabel`: the accessible label of the camera preview, which was hardcoded in `FaceCamera`.
+
+### Changed
+
+- `LivenessTexts` gained the `cameraLabel` key. Code that builds a complete `LivenessTexts` object by hand needs to add it; partial `texts` overrides are unaffected. Default texts and behavior are unchanged.
+
 ## [0.1.0] - 2026-11-27
 
 First public release.
