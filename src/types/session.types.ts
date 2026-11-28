@@ -138,6 +138,19 @@ export interface FacialCheckEvents {
   completed: FacialCheckResult;
   error: FacialCheckErrorEvent;
   statusChange: FacialCheckStatusChange;
+  /** Non-fatal configuration notice, emitted by `start()` (e.g. challenges the engine does not support). */
+  warning: FacialCheckWarning;
+}
+
+export type FacialCheckWarningCode = "UNSUPPORTED_CHALLENGES";
+
+export interface FacialCheckWarning {
+  readonly code: FacialCheckWarningCode;
+  readonly message: string;
+  /** Name of the selected engine. */
+  readonly engine: string;
+  /** Requested challenges that were skipped. */
+  readonly challenges: readonly ChallengeType[];
 }
 
 export interface FaceDetectedEvent {
