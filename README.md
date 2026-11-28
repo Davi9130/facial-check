@@ -22,6 +22,7 @@ SDK for camera capture, face detection, facial analysis and Face Liveness flows 
 - [Configuration](#configuration)
 - [Programmatic API](#programmatic-api)
 - [React API](#react-api)
+- [Texts and languages (i18n)](#texts-and-languages-i18n)
 - [Headless API (hooks)](#headless-api-hooks)
 - [Available challenges](#available-challenges)
 - [Events](#events)
@@ -254,7 +255,9 @@ Props are every `FacialCheckConfig` option, every `useFacialCheck` callback (`on
 
 | Prop | Default | Description |
 | --- | --- | --- |
-| `texts` | pt-BR | Partial `LivenessTexts` to translate or reword any text (`DEFAULT_TEXTS` shows every key). |
+| `locale` | `"pt-BR"` | `"pt-BR"`, `"en"`, `"es"`, a registered code, or `"auto"` (`navigator.language`). See [Texts and languages](#texts-and-languages-i18n). |
+| `texts` | — | Partial `LivenessTexts` applied on top of the locale, to reword any text. |
+| `messages` | — | Extra (or reworded) locales by code, e.g. `{ fr: { … } }`. |
 | `mirrored` | `true` | Mirror the preview (selfie view). |
 | `showProgress` | `true` | Show the progress bar. |
 | `feedbackMs` | `900` | How long the per-challenge feedback stays visible. |
@@ -269,15 +272,84 @@ Props are every `FacialCheckConfig` option, every `useFacialCheck` callback (`on
 .my-liveness { --fc-primary: #7c3aed; --fc-radius: 24px; }
 ```
 
-**Translation.**
-
-```tsx
-<FaceLiveness texts={{ start: "Start", challenges: { blink: "Blink your eyes" } }} />
-```
+**Texts and languages.** Every text can be translated or reworded: see [Texts and languages (i18n)](#texts-and-languages-i18n).
 
 The configuration (challenges, engine, camera…) is read when the component mounts. To apply a new one, change the component's `key`. Callbacks can change freely.
 
 **Building-block components**, for your own layout: `FaceCamera` (the `<video>` preview), `FaceGuide` (the face frame, with states `idle`, `searching`, `adjust`, `ready`, `success` and `error`), `ChallengeInstructions` (with `getInstruction()` for the text alone), and `LivenessProgress`. Helpers: `getErrorMessage(error, texts)` and `isPermissionDenied(error)`.
+
+## Texts and languages (i18n)
+
+With no props, the UI is in Brazilian Portuguese. Three locales are built in, each covering every key of `LivenessTexts` (challenges, face issues and errors included): `pt-BR` (default), `en` and `es`.
+
+```tsx
+<FaceLiveness locale="en" />
+<FaceLiveness locale="auto" />  {/* navigator.language, falls back to pt-BR */}
+```
+
+**Rewording.** `texts` is a partial, deep override applied **on top of** the chosen locale:
+
+```tsx
+<FaceLiveness locale="es" texts={{ start: "Comenzar", challenges: { blink: "¡Parpadea!" } }} />
+```
+
+**Extra locales.** Register them once, or pass them with `messages`. Missing keys fall back to pt-BR:
+
+```tsx
+import { registerLocale } from "facial-check/react";
+
+registerLocale("fr", { start: "Commencer", challenges: { blink: "Clignez des yeux" } });
+<FaceLiveness locale="fr" />;
+
+// or, scoped to a component / provider:
+<FaceLiveness locale="it" messages={{ it: { start: "Inizia" } }} />;
+```
+
+Locale lookup is case-insensitive and falls back to the base language (`"en-US"` → `en`, `"es-AR"` → `es`), then to `pt-BR`. Call `registerLocale` before rendering: registering does not re-render mounted components.
+
+**Provider.** `FacialCheckProvider` sets `locale`, `texts` and `messages` for the whole tree. Props passed to a component take precedence, and nested providers inherit from the outer one:
+
+```tsx
+import { FacialCheckProvider } from "facial-check/react";
+
+<FacialCheckProvider locale="en" texts={{ success: "You're verified" }}>
+  <FaceLiveness />
+</FacialCheckProvider>
+```
+
+The components with text are `FaceLiveness`, `ChallengeInstructions`, `LivenessProgress` and `FaceCamera` (accessible label of the preview); all of them accept `locale`, `texts` and `messages`.
+
+**Custom UIs.** `useLivenessTexts(options?)` returns the final texts with the same resolution as the components (provider + options). Pair it with `getInstruction`, `getErrorMessage` and `formatText`:
+
+```tsx
+import { formatText, getInstruction, useFacialCheck, useLivenessTexts } from "facial-check/react";
+
+function CustomLiveness() {
+  const texts = useLivenessTexts();
+  const { status, currentChallenge, progressDetails } = useFacialCheck();
+  const { text } = getInstruction({ status, challenge: currentChallenge }, texts);
+  return (
+    <>
+      <p>{text}</p>
+      {progressDetails && <p>{formatText(texts.step, { current: progressDetails.completed + 1, total: progressDetails.total })}</p>}
+    </>
+  );
+}
+```
+
+Outside React, `resolveTexts(texts?, { locale, messages })` does the same.
+
+**Placeholders.** Texts are plain strings; placeholders are written `{name}` and replaced by `formatText(template, values)`.
+
+| Key | Placeholders |
+| --- | --- |
+| `step` | `{current}` (current step, 1-based), `{total}` (number of challenges) |
+
+No other key has placeholders. The JSDoc of `LivenessTexts` describes where each key is shown.
+
+**Exports.** `LivenessTexts`, `LivenessTextsInput`, `LivenessLocale`, `LocaleMessages`, `BuiltinLocale`, the locale objects `ptBR`, `en` and `es`, the `locales` map, `DEFAULT_TEXTS` (= `ptBR`), `DEFAULT_LOCALE`, `resolveTexts`, `getLocaleTexts`, `resolveLocale`, `mergeTexts`, `registerLocale`, `unregisterLocale`, `formatText`, `FacialCheckProvider`, `useFacialCheckConfig` and `useLivenessTexts`.
+
+Each locale is its own side-effect-free module (the package is `sideEffects: false`). The built-in components resolve `locale` codes at runtime, so they always include the three built-in locales (about 0.7–0.8 KB gzipped each); in a fully custom UI, importing only the locale objects you use lets the bundler drop the others.
 
 ## Headless API (hooks)
 
@@ -471,6 +543,8 @@ npm install
 npm run setup                     # downloads/copies the models into public/
 npm run dev                       # http://localhost:5173
 ```
+
+The header has an "Idioma do SDK" selector (pt-BR, en, es, auto) that wraps every example in a `FacialCheckProvider`.
 
 ## Limitations
 

@@ -5,6 +5,7 @@ import { DetectionExample } from "./examples/DetectionExample";
 import { HeadlessExample } from "./examples/HeadlessExample";
 import { LivenessExample } from "./examples/LivenessExample";
 import { PadExample } from "./examples/PadExample";
+import { FacialCheckProvider, type BuiltinLocale } from "facial-check/react";
 import type { EngineName } from "./engine";
 
 export interface ExampleProps {
@@ -65,6 +66,8 @@ function currentPath(): string {
 export function App() {
   const [path, setPath] = useState(currentPath);
   const [engine, setEngine] = useState<EngineName>("face-api");
+  // Language of the SDK components (FaceLiveness, ChallengeInstructions, LivenessProgress, FaceCamera).
+  const [locale, setLocale] = useState<BuiltinLocale | "auto">("pt-BR");
 
   useEffect(() => {
     const onHashChange = () => setPath(currentPath());
@@ -86,6 +89,15 @@ export function App() {
             <option value="mediapipe">MediaPipe</option>
           </select>
         </label>
+        <label className="app__engine">
+          Idioma do SDK
+          <select value={locale} onChange={(e) => setLocale(e.target.value as BuiltinLocale | "auto")}>
+            <option value="pt-BR">Português (pt-BR)</option>
+            <option value="en">English (en)</option>
+            <option value="es">Español (es)</option>
+            <option value="auto">Automático (navegador)</option>
+          </select>
+        </label>
       </header>
       <nav className="tabs" aria-label="Exemplos">
         {ROUTES.map((r) => (
@@ -97,7 +109,10 @@ export function App() {
       <main className="app__main">
         <p className="app__description">{route.description}</p>
         {/* A new key remounts the example: hooks read their configuration on mount. */}
-        <Example key={`${route.path}:${engine}`} engine={engine} />
+        {/* The provider sets the locale of every SDK component below it; texts change live, no remount. */}
+        <FacialCheckProvider locale={locale}>
+          <Example key={`${route.path}:${engine}`} engine={engine} />
+        </FacialCheckProvider>
       </main>
       <footer className="app__footer">
         Todo o processamento acontece no navegador. Nenhuma imagem ou vídeo é enviado ou armazenado.
