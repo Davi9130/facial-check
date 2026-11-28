@@ -1,3 +1,4 @@
+import type { ChallengeType } from "../types/challenge.types";
 import type { FaceDetectionResult, FaceEngineInput } from "../types/face.types";
 
 /**
@@ -16,6 +17,11 @@ export interface FaceEngine {
   readonly name: string;
   /** `true` once `load()` resolved and until `dispose()` is called. */
   readonly isLoaded: boolean;
+  /**
+   * Liveness challenges this engine can detect reliably. `FacialCheck` never
+   * runs the others with this engine. Omit it when every challenge is supported.
+   */
+  readonly supportedChallenges?: readonly ChallengeType[];
   /**
    * Loads models and allocates resources. Concurrent calls share the same
    * load, and calls on a loaded engine resolve right away.

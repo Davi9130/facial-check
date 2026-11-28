@@ -1,5 +1,8 @@
 import { ChallengeManager } from "../challenges/ChallengeManager";
+import { CHALLENGE_TYPES } from "../challenges/catalog";
+import { filterChallengesForEngine } from "../engines/capabilities";
 import type { FaceEngine } from "../engines/FaceEngine";
+import type { ChallengeManagerOptions, ChallengeType } from "../types/challenge.types";
 import type {
   FacialCheckConfig,
   FacialCheckEvents,
@@ -62,6 +65,7 @@ export class FacialCheck {
   private readonly challenges: ChallengeManager;
   private readonly scheduler: FrameScheduler;
   private readonly padDetector: SessionPad | undefined;
+  private readonly unsupported: readonly ChallengeType[];
 
   private video: HTMLVideoElement | null;
   private status: FacialCheckStatus = "idle";
@@ -71,12 +75,14 @@ export class FacialCheck {
   /** @throws {FacialCheckError} `INVALID_CONFIG` */
   constructor(config: FacialCheckConfig = {}) {
     this.config = resolveFacialCheckConfig(config);
+    this.engine = createEngine(config);
+    const { options, unsupported } = engineChallengeOptions(this.config.challengeOptions, this.engine);
+    this.unsupported = unsupported;
     try {
-      this.challenges = new ChallengeManager({ ...this.config.challengeOptions, now: this.config.now });
+      this.challenges = new ChallengeManager({ ...options, now: this.config.now });
     } catch (error) {
       throw new FacialCheckError("INVALID_CONFIG", `FacialCheck: ${(error as Error).message}`, { cause: error });
     }
-    this.engine = createEngine(config);
     this.camera = createCamera(config);
     this.analyzer = createAnalyzer(config);
     this.scheduler = config.scheduler ?? defaultScheduler();
@@ -104,6 +110,15 @@ export class FacialCheck {
   /** Id of the current (or last) session; empty before the first `start()`. */
   get sessionId(): string {
     return this.session?.id ?? "";
+  }
+
+  /**
+   * Challenges listed in `config.challenges` that the selected engine does not
+   * support (e.g. `blink` with face-api.js). They are never run; each
+   * `start()` reports them with a `warning` event.
+   */
+  get unsupportedChallenges(): readonly ChallengeType[] {
+    return this.unsupported;
   }
 
   /**
@@ -170,6 +185,15 @@ export class FacialCheck {
     await this.initialize();
     this.assertAlive();
     if (ACTIVE.has(this.status)) return; // another start() won the race.
+
+    if (this.unsupported.length > 0) {
+      this.events.emit("warning", {
+        code: "UNSUPPORTED_CHALLENGES",
+        message: `FacialCheck: the "${this.engine.name}" engine does not support ${this.unsupported.map((t) => `"${t}"`).join(", ")}; skipped.`,
+        engine: this.engine.name,
+        challenges: this.unsupported,
+      });
+    }
 
     const session = new FacialSession({
       camera: this.camera,
@@ -257,6 +281,37 @@ export class FacialCheck {
     this.status = status;
     this.events.emit("statusChange", { status, previous });
   }
+}
+
+/**
+ * Drops the challenges `engine` does not support. Explicitly requested ones
+ * are returned as `unsupported`; a valid `count` is capped to what is left.
+ *
+ * @throws {FacialCheckError} `INVALID_CONFIG` when none of the requested challenges is supported.
+ */
+function engineChallengeOptions(
+  options: ChallengeManagerOptions,
+  engine: FaceEngine,
+): { options: ChallengeManagerOptions; unsupported: readonly ChallengeType[] } {
+  const { challenges, unsupported } = filterChallengesForEngine(options.challenges, engine);
+  if (unsupported.length === 0) return { options, unsupported };
+  if (challenges.length === 0) {
+    throw new FacialCheckError(
+      "INVALID_CONFIG",
+      `FacialCheck: the "${engine.name}" engine supports none of the requested challenges (${unsupported.join(", ")}).`,
+    );
+  }
+  const requested = new Set(options.challenges ?? CHALLENGE_TYPES).size;
+  const { count } = options;
+  const capped =
+    count !== undefined && Number.isInteger(count) && count >= 1 && count <= requested
+      ? Math.min(count, challenges.length)
+      : count;
+  return {
+    options: { ...options, challenges, ...(capped === undefined ? {} : { count: capped }) },
+    // Only what the integrator asked for is worth a warning; the default pool is filtered silently.
+    unsupported: options.challenges ? unsupported : [],
+  };
 }
 
 function destroyedError(): FacialCheckError {

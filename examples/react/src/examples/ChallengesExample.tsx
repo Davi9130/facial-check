@@ -1,4 +1,4 @@
-import type { ChallengeState, ChallengeType } from "facial-check";
+import { filterChallengesForEngine, type ChallengeState, type ChallengeType } from "facial-check";
 import { FaceCamera, FaceGuide, LivenessProgress, getInstruction, useFaceCamera, useFaceDetection, useLivenessChallenges } from "facial-check/react";
 import type { ExampleProps } from "../App";
 import { engineOptions } from "../engine";
@@ -18,11 +18,16 @@ const LABELS: Record<ChallengeType, string> = {
 /**
  * Challenge engine only: the app wires its own camera and detection, and
  * feeds every analyzed frame to `useLivenessChallenges`. 3 random challenges
- * per session, out of the 6 in the catalog.
+ * per session, out of the catalog challenges the selected engine supports
+ * (face-api.js has no `blink`).
  */
 export function ChallengesExample({ engine }: ExampleProps) {
   const camera = useFaceCamera({ autoStart: true });
-  const challenges = useLivenessChallenges({ challenges: CHALLENGES, randomChallenges: true, count: 3 });
+  const challenges = useLivenessChallenges({
+    challenges: filterChallengesForEngine(CHALLENGES, engine).challenges,
+    randomChallenges: true,
+    count: 3,
+  });
   const detection = useFaceDetection({
     engine,
     ...engineOptions,

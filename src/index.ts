@@ -9,6 +9,12 @@ export * from "./camera";
 export type * from "./types";
 export * from "./analysis";
 export * from "./challenges";
+export {
+  FACE_API_SUPPORTED_CHALLENGES,
+  engineSupportedChallenges,
+  filterChallengesForEngine,
+  type EngineChallengeSelection,
+} from "./engines/capabilities";
 export { FacialCheck } from "./core/FacialCheck";
 export { FacialSession, type FacialSessionDeps } from "./core/FacialSession";
 export { FacialCheckError, isFacialCheckError } from "./core/FacialCheckError";

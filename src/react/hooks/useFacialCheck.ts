@@ -17,6 +17,7 @@ import type {
   FacialCheckResult,
   FacialCheckStatus,
   FacialCheckStatusChange,
+  FacialCheckWarning,
 } from "../../types/session.types";
 import { HookStore, omit } from "./HookStore";
 import { useHookStore } from "./useHookStore";
@@ -51,6 +52,8 @@ export interface UseFacialCheckOptions extends FacialCheckConfig {
   /** The session ended with a failed challenge. */
   onFailure?: (result: FacialCheckResult) => void;
   onError?: (error: FacialCheckHookError, event: FacialCheckErrorEvent) => void;
+  /** Non-fatal notice, e.g. requested challenges the engine does not support (`blink` with face-api.js). */
+  onWarning?: (warning: FacialCheckWarning) => void;
 }
 
 export interface FacialCheckState {
@@ -103,6 +106,7 @@ const HOOK_OPTIONS = [
   "onSuccess",
   "onFailure",
   "onError",
+  "onWarning",
 ] as const satisfies readonly (keyof UseFacialCheckOptions)[];
 
 const SESSION_RESET = {
@@ -243,6 +247,9 @@ export class FacialCheckStore extends HookStore<FacialCheckState, UseFacialCheck
       if (!mine()) return;
       this.setState({ error: event.error });
       this.options.onError?.(event.error, event);
+    });
+    instance.on("warning", (warning) => {
+      if (mine()) this.options.onWarning?.(warning);
     });
   }
 

@@ -3,6 +3,7 @@ import { CameraManager } from "../../src/camera/CameraManager";
 import { FacialCheck } from "../../src/core/FacialCheck";
 import type { FaceEngine } from "../../src/engines/FaceEngine";
 import type { FaceAnalysis } from "../../src/types/analysis.types";
+import type { ChallengeType } from "../../src/types/challenge.types";
 import type { FaceDetectionResult } from "../../src/types/face.types";
 import type { FacialCheckConfig, FacialCheckEvents, FrameAnalyzer, FrameScheduler } from "../../src/types/session.types";
 import { FakeStream, asStream, createVideo } from "../camera/mocks";
@@ -54,10 +55,11 @@ export class Scene {
 }
 
 /** Mocked engine: one face when the scene pose is not `null`. */
-export function createEngine(scene: Scene, name = "mock-engine") {
+export function createEngine(scene: Scene, name = "mock-engine", supportedChallenges?: readonly ChallengeType[]) {
   let loaded = false;
   const engine = {
     name,
+    ...(supportedChallenges ? { supportedChallenges } : {}),
     get isLoaded() {
       return loaded;
     },
@@ -109,14 +111,17 @@ const EVENTS = [
 ] as const satisfies readonly (keyof FacialCheckEvents)[];
 
 /** Builds a `FacialCheck` wired to a mocked camera, engine and analyzer. */
-export function setup(config: FacialCheckConfig = {}) {
+export function setup(
+  config: FacialCheckConfig = {},
+  engineOptions: { name?: string; supportedChallenges?: readonly ChallengeType[] } = {},
+) {
   const scene = new Scene();
   const scheduler = new ManualScheduler();
   let clock = 1_000_000;
   const stream = new FakeStream();
   const getUserMedia = vi.fn(async () => asStream(stream));
   const camera = new CameraManager({ mediaDevices: { getUserMedia } as unknown as MediaDevices });
-  const engine = createEngine(scene);
+  const engine = createEngine(scene, engineOptions.name, engineOptions.supportedChallenges);
   const analyzer = createAnalyzer(scene);
   const video = createVideo();
   let ids = 0;

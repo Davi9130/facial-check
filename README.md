@@ -150,7 +150,7 @@ Every option is optional. `FacialCheck`, `useFacialCheck` and `<FaceLiveness>` t
 
 | Option | Default | Description |
 | --- | --- | --- |
-| `challenges` | all six | Challenges to choose from (see [Available challenges](#available-challenges)). |
+| `challenges` | all six | Challenges to choose from (see [Available challenges](#available-challenges)). The ones the engine doesn't support are skipped (see [Challenges by engine](#challenges-by-engine)). |
 | `randomChallenges` | `true` | Shuffle the order in every session. The same sequence never repeats twice in a row. |
 | `count` | all of `challenges` | How many challenges each session runs. |
 | `timeoutMs` | `8000` | Time allowed for each attempt. |
@@ -400,6 +400,29 @@ Hook behavior:
 | `turn-right` | Turn the head to their own right | `HeadPoseDetector` (yaw) |
 | `head-tilt` | Tilt the head | `HeadPoseDetector` (roll) |
 
+### Challenges by engine
+
+| Id | face-api.js | MediaPipe |
+| --- | --- | --- |
+| `blink` | not supported | yes |
+| `open-mouth` | yes | yes |
+| `smile` | yes | yes |
+| `turn-left` | yes | yes |
+| `turn-right` | yes | yes |
+| `head-tilt` | yes | yes |
+
+**Why no `blink` with face-api.js:** its 68 landmarks don't follow the eyelids. On real video, the eye aspect ratio drops only about 8–13% during a blink, while it moves just as much from frame to frame with the eyes open. MediaPipe's drops about 85%. No threshold, fixed or relative, catches blinks with face-api.js without also firing with open eyes.
+
+What `FacialCheck` (and so `useFacialCheck` and `<FaceLiveness>`) does with an engine that doesn't support a challenge:
+
+- **Default pool** (no `challenges`): the challenge is left out silently. With face-api.js, `blink` is never drawn.
+- **Listed in `challenges`**: the challenge is skipped. `facialCheck.unsupportedChallenges` lists it, and every `start()` emits a `warning` event (`onWarning` in React) with code `UNSUPPORTED_CHALLENGES`. Skipping is safer than failing because the same configuration keeps working when the user switches engines. `count` is capped to the challenges left.
+- **Only unsupported challenges** (e.g. `challenges: ["blink"]` with face-api.js): the constructor throws `INVALID_CONFIG`, because nothing would run.
+
+A custom `FaceEngine` declares what it supports with `supportedChallenges`; without it, every challenge is allowed. `filterChallengesForEngine(challenges, engine)` and `engineSupportedChallenges(engine)` apply the same rule when you drive `ChallengeManager` yourself.
+
+The standalone `BlinkDetector` still accepts face-api.js landmarks, but don't rely on it with that engine.
+
 A challenge only advances when its detector confirms the movement. The detectors smooth the signal with an EMA and use hysteresis thresholds. They also need a neutral face first and at least 2 frames past the threshold, so one noisy frame never passes a challenge. Every challenge has its own state: `pending` → `active` → `completed` | `failed` | `timeout`, plus `attempts`, `failureReason` (`timeout`, `face-lost`, `aborted`) and `evidence`. Left and right always mean the **subject's own** sides, whatever the preview mirroring.
 
 ## Events
@@ -417,6 +440,7 @@ Subscribe with `facialCheck.on(name, listener)`, or through the matching `on…`
 | `progress` | `{ sessionId, completed, total, current, currentIndex, challengeProgress, percent }` | Progress changed. `percent` goes from 0 to 100. |
 | `completed` | `FacialCheckResult` | The session ended on its own (`completed` or `failed`), PAD included. |
 | `error` | `{ sessionId, error, fatal }` | An error happened. `fatal: true` means it ended the session. |
+| `warning` | `{ code, message, engine, challenges }` | `start()` skipped requested challenges the engine doesn't support (`UNSUPPORTED_CHALLENGES`). Not an error. |
 
 Face issues (`FaceAnalysisIssue`): `no-face`, `multiple-faces`, `not-centered`, `too-close`, `too-far`, `partially-visible`, `unstable`.
 
@@ -527,7 +551,7 @@ The header has an "Idioma do SDK" selector (pt-BR, en, es, auto) that wraps ever
 - **Challenges prove responsiveness, not liveness.** A replayed video, a deepfake, a 3D mask or someone holding a photo and moving it can pass the movement challenges. Random order and timeouts make simple replays harder, but they don't stop them. The SDK has no built-in anti-spoofing model, so PAD depends on the provider you plug in.
 - **Not an identity check.** The SDK doesn't compare faces, doesn't recognize anyone and doesn't produce face templates. Face detection is separate from authentication: matching a face to a document or an account is your backend's job.
 - **The client can be tampered with.** All logic runs in the browser, so an attacker can change the code, inject a virtual camera or forge results. Never treat `result.challenges.passed` alone as an authorization decision. Validate on your server, ideally with a server-side PAD.
-- **Accuracy depends on conditions.** Low light, backlight, tinted glasses, occlusion, low-end cameras and extreme angles hurt detection, especially for blinks with the `tiny` landmark model. The thresholds are heuristics and are not calibrated for any population. Measure pass rates across groups of users before production. `tests/scenarios/README.md` has a manual evaluation plan (BPCER and APCER per attack type).
+- **Accuracy depends on conditions.** Low light, backlight, tinted glasses, occlusion, low-end cameras and extreme angles hurt detection, especially for blinks. The thresholds are heuristics and are not calibrated for any population. Measure pass rates across groups of users before production. `tests/scenarios/README.md` has a manual evaluation plan (BPCER and APCER per attack type).
 - **Performance.** face-api.js runs on TensorFlow.js 1.7 with WebGL. MediaPipe runs on wasm with the GPU delegate. On low-end phones, lower `maxFps`, use `landmarkModel: "tiny"`, or use the MediaPipe engine.
 - **face-api.js 0.22.2 is no longer maintained** (its last release was in 2020). It is the default for compatibility. MediaPipe is the complementary, actively maintained engine.
 - **Browser only.** No Node or SSR execution, no React Native.
