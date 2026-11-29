@@ -29,7 +29,6 @@ export const en: LivenessTexts = {
     smile: "Smile",
     "turn-left": "Turn your head to the left",
     "turn-right": "Turn your head to the right",
-    "head-tilt": "Tilt your head to the side",
   },
   issues: {
     "no-face": "Place your face inside the frame",

@@ -246,6 +246,14 @@ export interface FacialCheckConfig extends ChallengeSettings {
   /** Upper bound of processed frames per second. Default: `15`. */
   maxFps?: number;
   /**
+   * Upper bound of processed frames per second while the `blink` challenge is
+   * active (never below `maxFps`). A blink lasts 100–300 ms, so more frames
+   * make sure at least one of them sees the eyes closed. The loop still
+   * waits for each detection, so a slow device simply runs as fast as it can.
+   * Pair it with `MediaPipeEngine`'s own `maxFps` (default `30`). Default: `30`.
+   */
+  blinkMaxFps?: number;
+  /**
    * Consecutive failed detections tolerated before the session ends with
    * `ENGINE_ERROR`. Default: `5`.
    */

@@ -36,6 +36,8 @@ export interface FacialSessionDeps {
 
 const LOOPING: ReadonlySet<FacialSessionStatus> = new Set(["waiting-face", "running"]);
 const ENDED: ReadonlySet<FacialSessionStatus> = new Set(["completed", "failed", "stopped", "error"]);
+/** Timing slack of the frame-rate limit, in ms. */
+const FRAME_JITTER_MS = 2;
 
 /**
  * One liveness session: opens the camera, then runs a frame loop
@@ -59,6 +61,7 @@ export class FacialSession {
   private readonly deps: FacialSessionDeps;
   private readonly now: () => number;
   private readonly minFrameIntervalMs: number;
+  private readonly blinkFrameIntervalMs: number;
   private resolveFinished: (result: FacialCheckResult) => void = () => undefined;
   private unsubscribe: (() => void)[] = [];
 
@@ -82,6 +85,7 @@ export class FacialSession {
     this.deps = deps;
     this.now = deps.config.now;
     this.minFrameIntervalMs = 1000 / deps.config.maxFps;
+    this.blinkFrameIntervalMs = 1000 / deps.config.blinkMaxFps;
     this.id = deps.id ?? deps.config.createSessionId?.() ?? defaultSessionId();
     this.finished = new Promise((resolve) => (this.resolveFinished = resolve));
   }
@@ -168,7 +172,9 @@ export class FacialSession {
     this.frameHandle = null;
     if (!this.isLooping() || this.framePending) return;
     const ts = this.now();
-    if (ts - this.lastFrameAt < this.minFrameIntervalMs) {
+    // Frames delivered at the target rate arrive with ±1–2 ms of jitter; without
+    // the tolerance, 30 fps frames 33 ms apart would be processed at 15 fps.
+    if (ts - this.lastFrameAt < this.frameIntervalMs() - FRAME_JITTER_MS) {
       this.scheduleFrame();
       return;
     }
@@ -179,6 +185,12 @@ export class FacialSession {
       this.scheduleFrame();
     });
   };
+
+  /** A blink lasts a few frames at most: process frames faster while it is the active challenge. */
+  private frameIntervalMs(): number {
+    const current = this.status === "running" ? this.deps.challenges.getCurrentChallenge() : null;
+    return current?.type === "blink" ? this.blinkFrameIntervalMs : this.minFrameIntervalMs;
+  }
 
   private async processFrame(ts: number): Promise<void> {
     const { camera, engine, video, analyzer, challenges } = this.deps;

@@ -337,6 +337,8 @@ describe("FacialCheck — configuration", () => {
     [{ challenges: ["jump" as never] }],
     [{ challenges: [] }],
     [{ maxFps: 0 }],
+    [{ blinkMaxFps: 0 }],
+    [{ challenges: ["head-tilt" as never] }],
     [{ maxDetectionErrors: 0 }],
     [{ pad: { maxFrames: -1 } }],
     [{ timeoutMs: -5 }],
@@ -355,6 +357,25 @@ describe("FacialCheck — configuration", () => {
     }
     for (const order of orders) expect(order.split(",").sort()).toEqual([...TYPES].sort());
     for (let i = 1; i < orders.length; i += 1) expect(orders[i]).not.toBe(orders[i - 1]);
+  });
+
+  it("explains that head-tilt was removed", () => {
+    expect(() => new FacialCheck({ challenges: ["blink", "head-tilt" as never] })).toThrow(
+      expect.objectContaining({ code: "INVALID_CONFIG", message: expect.stringMatching(/"head-tilt".*removed.*"turn-left"/) }),
+    );
+  });
+
+  it("processes frames at blinkMaxFps while the blink challenge is active, maxFps otherwise", async () => {
+    const run = async (challenges: ["blink"] | ["smile"]) => {
+      const t = setup({ challenges, maxFps: 10, blinkMaxFps: 30 });
+      await t.facialCheck.start();
+      await t.play(["neutral"]);
+      t.engine.detect.mockClear();
+      await t.frames(12); // 12 × 33 ms ≈ 400 ms
+      return t.engine.detect.mock.calls.length;
+    };
+    expect(await run(["blink"])).toBe(12);
+    expect(await run(["smile"])).toBeLessThanOrEqual(4);
   });
 
   it("getResults() before any session is empty", () => {

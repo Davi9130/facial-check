@@ -21,6 +21,28 @@ describe("TemporalTrigger", () => {
     expect(steps[4]?.fired?.frames).toBe(3);
   });
 
+  it.each([10, 15, 30])("hold: minActiveMs makes the hold time the same at %d fps", (fps) => {
+    const dt = 1000 / fps;
+    const t = new TemporalTrigger({ ...base, minActiveFrames: 2, minRestFrames: 1, minActiveMs: 100 });
+    const values = [0, ...Array.from({ length: 10 }, () => 2)];
+    const firedAt = values.findIndex((v, i) => t.update(v, i * dt).fired !== null);
+    const heldMs = (firedAt - 1) * dt;
+    expect(heldMs).toBeGreaterThanOrEqual(100);
+    expect(heldMs).toBeLessThan(100 + dt);
+  });
+
+  it("cycle: one active frame between two rest frames fires with minActiveFrames 1", () => {
+    const t = new TemporalTrigger({ ...base, mode: "cycle", minActiveFrames: 1, minRestFrames: 1, maxActiveMs: 700 });
+    expect(run(t, [0, 2, 0]).map((s) => (s.fired ? 1 : 0))).toEqual([0, 0, 1]);
+  });
+
+  it("ready: progress follows the signal towards the threshold", () => {
+    const t = new TemporalTrigger(base);
+    const steps = run(t, [0, 0, 0.75, 0.9]);
+    expect(steps[2]?.progress).toBeCloseTo(0.25);
+    expect(steps[3]?.progress).toBeCloseTo(0.4);
+  });
+
   it("keeps state inside the hysteresis band", () => {
     const steps = run(new TemporalTrigger(base), [0, 0, 2, 0.7, 2, 0.7, 2]);
     expect(steps.map((s) => s.phase)).toEqual(["idle", "ready", "active", "active", "active", "active", "cooldown"]);

@@ -34,7 +34,6 @@ export const PERFORM: Record<ChallengeType, Pose[]> = {
   smile: [...rep("neutral", 5), ...rep("smile", 10), ...rep("neutral", 4)],
   "turn-left": [...rep("neutral", 5), ...rep("yaw-left", 10), ...rep("neutral", 6)],
   "turn-right": [...rep("neutral", 5), ...rep("yaw-right", 10), ...rep("neutral", 6)],
-  "head-tilt": [...rep("neutral", 5), ...rep("roll-right", 10), ...rep("neutral", 6)],
 };
 
 export function rep<P extends Pose | null>(pose: P, n: number): P[] {

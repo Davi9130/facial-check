@@ -14,6 +14,8 @@ export interface TriggerConfig {
   /** Signal below which the face is at rest. Must be `<= enter` (the gap is the hysteresis band). */
   readonly exit: number;
   readonly minActiveFrames: number;
+  /** `hold` only: the signal must also stay past `enter` for this long (first active frame → now). Default: `0`. */
+  readonly minActiveMs?: number;
   readonly minRestFrames: number;
   readonly minConfidence: number;
   /** `cycle` only: longest active stretch still accepted. */
@@ -38,8 +40,18 @@ export interface TriggerStep {
 /**
  * Hysteresis state machine over a smoothed signal where higher means "more
  * active". Needs `minRestFrames` at rest before arming, so the movement must
- * be a real transition, and `minActiveFrames` past the threshold, so a single
- * frame never fires.
+ * be a real rest → active transition.
+ *
+ * - `hold` fires once the signal stayed past `enter` for `minActiveFrames`
+ *   frames *and* `minActiveMs`, so the hold time does not depend on the
+ *   frame rate.
+ * - `cycle` fires when the signal comes back to rest after at least
+ *   `minActiveFrames` active frames and within `maxActiveMs`. With
+ *   `minActiveFrames: 1`, one active frame between two rest frames is enough.
+ *
+ * Progress: while armed (`ready`), how far the signal went from `exit` towards
+ * `enter` (up to 0.5), so the user sees the gesture being recognized; while
+ * active, 0.5 → 0.99 as the confirmation completes.
  */
 export class TemporalTrigger {
   private phase: DetectorPhase = "idle";
@@ -73,7 +85,7 @@ export class TemporalTrigger {
 
       case "ready":
         if (pastEnter) return this.startActive(value, timestamp);
-        return this.step(0);
+        return this.step(this.approach(value));
 
       case "active":
         return this.whileActive(value, timestamp, atRest, pastEnter);
@@ -99,11 +111,16 @@ export class TemporalTrigger {
 
     if (c.mode === "hold") {
       if (atRest) return this.toCooldown(1);
-      if (this.activeFrames >= c.minActiveFrames) {
+      const minMs = c.minActiveMs ?? 0;
+      const held = Math.min(
+        this.activeFrames / c.minActiveFrames,
+        minMs > 0 ? (timestamp - this.startedAt) / minMs : 1,
+      );
+      if (held >= 1) {
         const confidence = this.confidence();
         if (confidence >= c.minConfidence) return this.fire(timestamp, confidence, "cooldown");
       }
-      return this.step(Math.min(1, this.activeFrames / c.minActiveFrames) * 0.99);
+      return this.step(0.5 + 0.49 * Math.min(1, held));
     }
 
     // cycle
@@ -123,8 +140,8 @@ export class TemporalTrigger {
       this.restFrames = 0;
     }
 
-    const activePart = Math.min(1, this.activeFrames / c.minActiveFrames) * 0.5;
-    const restPart = this.closing ? (this.restFrames / c.minRestFrames) * 0.5 : 0;
+    const activePart = Math.min(1, this.activeFrames / c.minActiveFrames) * 0.75;
+    const restPart = this.closing ? (this.restFrames / c.minRestFrames) * 0.25 : 0;
     return this.step(Math.min(0.99, activePart + restPart));
   }
 
@@ -180,6 +197,13 @@ export class TemporalTrigger {
     const margin = band > 0 ? clamp01((this.peak - c.enter) / band) : 1;
     const persistence = clamp01(this.activeFrames / (2 * c.minActiveFrames));
     return 0.5 * margin + 0.5 * persistence;
+  }
+
+  /** `ready` progress: 0 at `exit`, 0.5 at `enter`. */
+  private approach(value: number): number {
+    const c = this.config;
+    const band = c.enter - c.exit;
+    return band > 0 ? 0.5 * clamp01((value - c.exit) / band) : 0;
   }
 
   private step(progress: number): TriggerStep {

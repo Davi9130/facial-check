@@ -10,6 +10,7 @@ import type {
   MovementEvent,
 } from "../types/detector.types";
 import {
+  HOLD_TEMPORAL_DEFAULTS,
   isFaceAnalysis,
   resolveTemporalOptions,
   ScalarMovementDetector,
@@ -18,7 +19,8 @@ import {
 } from "./MovementDetector";
 
 /**
- * Detects the mouth opening: closed → open and held for `minActiveFrames`.
+ * Detects the mouth opening: closed → open and held for `minActiveMs`
+ * (and `minActiveFrames`).
  *
  * Uses the smoothed Mouth Aspect Ratio when the mouth was analyzed from
  * landmarks, or the `jawOpen` openness when it came from blendshapes. After an
@@ -33,16 +35,10 @@ export class MouthDetector extends ScalarMovementDetector<MouthMetric, MouthOpen
   constructor(options: MouthDetectorOptions = {}) {
     super(
       "hold",
-      resolveTemporalOptions(options, {
-        smoothing: 0.5,
-        minActiveFrames: 4,
-        minRestFrames: 3,
-        minConfidence: 0.3,
-        maxFrameGapMs: 500,
-      }),
+      resolveTemporalOptions(options, HOLD_TEMPORAL_DEFAULTS),
     );
     this.mar = { enter: options.openMar ?? 0.35, exit: options.closedMar ?? 0.25, decreasing: false };
-    this.openness = { enter: options.openOpenness ?? 0.4, exit: options.closedOpenness ?? 0.25, decreasing: false };
+    this.openness = { enter: options.openOpenness ?? 0.35, exit: options.closedOpenness ?? 0.2, decreasing: false };
     if (this.mar.exit > this.mar.enter || this.openness.exit > this.openness.enter) {
       throw new RangeError("MouthDetector: closed thresholds must not be above open thresholds.");
     }

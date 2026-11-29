@@ -2,7 +2,7 @@
  * Challenge engine types (TASK 07).
  *
  * A challenge asks the user for one movement (blink, open the mouth, smile,
- * turn or tilt the head) and is only completed when the matching movement
+ * turn the head) and is only completed when the matching movement
  * detector confirms it. Challenges are presence checks: they do not prove the
  * face is real and are independent of any PAD (Presentation Attack Detection).
  */
@@ -16,7 +16,7 @@ import type {
 } from "./detector.types";
 
 /** Challenge ids of the public API. */
-export type ChallengeType = "blink" | "open-mouth" | "smile" | "turn-left" | "turn-right" | "head-tilt";
+export type ChallengeType = "blink" | "open-mouth" | "smile" | "turn-left" | "turn-right";
 
 /**
  * Lifecycle of one challenge:
@@ -38,7 +38,7 @@ export interface ChallengeDetectorOptions {
   blink?: BlinkDetectorOptions;
   mouth?: MouthDetectorOptions;
   smile?: SmileDetectorOptions;
-  /** Used by `turn-left`, `turn-right` and `head-tilt` (`movements` is set by each challenge). */
+  /** Used by `turn-left` and `turn-right` (`movements` is set by each challenge). */
   headPose?: Omit<HeadPoseDetectorOptions, "movements">;
 }
 

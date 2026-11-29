@@ -9,6 +9,7 @@ import type {
   SmileEvent,
 } from "../types/detector.types";
 import {
+  HOLD_TEMPORAL_DEFAULTS,
   isFaceAnalysis,
   resolveTemporalOptions,
   ScalarMovementDetector,
@@ -19,7 +20,7 @@ import {
 type SmileMetric = "smile";
 
 /**
- * Detects a smile: neutral → smiling and held for `minActiveFrames`.
+ * Detects a smile: neutral → smiling and held for `minActiveMs` (and `minActiveFrames`).
  *
  * Uses the smoothed `smileScore` of the mouth analysis (blendshapes when
  * available, otherwise mouth width relative to the eyes). The face must go
@@ -32,15 +33,9 @@ export class SmileDetector extends ScalarMovementDetector<SmileMetric, SmileEven
   constructor(options: SmileDetectorOptions = {}) {
     super(
       "hold",
-      resolveTemporalOptions(options, {
-        smoothing: 0.5,
-        minActiveFrames: 4,
-        minRestFrames: 3,
-        minConfidence: 0.3,
-        maxFrameGapMs: 500,
-      }),
+      resolveTemporalOptions(options, HOLD_TEMPORAL_DEFAULTS),
     );
-    this.smile = { enter: options.smileThreshold ?? 0.5, exit: options.neutralThreshold ?? 0.3, decreasing: false };
+    this.smile = { enter: options.smileThreshold ?? 0.45, exit: options.neutralThreshold ?? 0.3, decreasing: false };
     if (this.smile.exit > this.smile.enter) {
       throw new RangeError("SmileDetector: neutralThreshold must not be above smileThreshold.");
     }

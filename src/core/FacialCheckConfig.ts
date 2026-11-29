@@ -16,6 +16,7 @@ import { FacialCheckError } from "./FacialCheckError";
 export const FACIAL_CHECK_DEFAULTS = Object.freeze({
   engine: "face-api",
   maxFps: 15,
+  blinkMaxFps: 30,
   maxDetectionErrors: 5,
   padMaxFrames: 3,
 } as const);
@@ -24,6 +25,8 @@ export const FACIAL_CHECK_DEFAULTS = Object.freeze({
 export interface ResolvedFacialCheckConfig {
   readonly challengeOptions: ChallengeManagerOptions;
   readonly maxFps: number;
+  /** Already `>= maxFps`. */
+  readonly blinkMaxFps: number;
   readonly maxDetectionErrors: number;
   readonly padMaxFrames: number;
   readonly padTimeoutMs: number | undefined;
@@ -40,6 +43,8 @@ export interface ResolvedFacialCheckConfig {
 export function resolveFacialCheckConfig(config: FacialCheckConfig = {}): ResolvedFacialCheckConfig {
   const maxFps = config.maxFps ?? FACIAL_CHECK_DEFAULTS.maxFps;
   if (!(Number.isFinite(maxFps) && maxFps > 0)) invalid(`maxFps must be a positive number (got ${maxFps}).`);
+  const blinkMaxFps = config.blinkMaxFps ?? FACIAL_CHECK_DEFAULTS.blinkMaxFps;
+  if (!(Number.isFinite(blinkMaxFps) && blinkMaxFps > 0)) invalid(`blinkMaxFps must be a positive number (got ${blinkMaxFps}).`);
   const maxDetectionErrors = config.maxDetectionErrors ?? FACIAL_CHECK_DEFAULTS.maxDetectionErrors;
   if (!(Number.isInteger(maxDetectionErrors) && maxDetectionErrors >= 1)) {
     invalid(`maxDetectionErrors must be an integer >= 1 (got ${maxDetectionErrors}).`);
@@ -68,6 +73,7 @@ export function resolveFacialCheckConfig(config: FacialCheckConfig = {}): Resolv
   return {
     challengeOptions,
     maxFps,
+    blinkMaxFps: Math.max(maxFps, blinkMaxFps),
     maxDetectionErrors,
     padMaxFrames,
     padTimeoutMs: config.pad?.timeoutMs,
