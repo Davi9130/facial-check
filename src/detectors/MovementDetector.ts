@@ -13,10 +13,25 @@ import { TemporalTrigger, type TriggerConfig, type TriggerFiring, type TriggerMo
 export interface ResolvedTemporalOptions {
   readonly smoothing: number;
   readonly minActiveFrames: number;
+  readonly minActiveMs: number;
   readonly minRestFrames: number;
   readonly minConfidence: number;
   readonly maxFrameGapMs: number;
 }
+
+/**
+ * Defaults of the held movements (open mouth, smile, head turn): light
+ * smoothing, armed after one frame at rest, confirmed after 100 ms (and two
+ * frames) past the threshold, the same at 10, 15 or 30 fps.
+ */
+export const HOLD_TEMPORAL_DEFAULTS: ResolvedTemporalOptions = Object.freeze({
+  smoothing: 0.7,
+  minActiveFrames: 2,
+  minActiveMs: 100,
+  minRestFrames: 1,
+  minConfidence: 0.25,
+  maxFrameGapMs: 500,
+});
 
 export function resolveTemporalOptions(
   options: TemporalDetectorOptions,
@@ -24,13 +39,17 @@ export function resolveTemporalOptions(
 ): ResolvedTemporalOptions {
   const resolved: ResolvedTemporalOptions = {
     smoothing: options.smoothing ?? defaults.smoothing,
-    minActiveFrames: Math.max(2, Math.floor(options.minActiveFrames ?? defaults.minActiveFrames)),
+    minActiveFrames: Math.max(1, Math.floor(options.minActiveFrames ?? defaults.minActiveFrames)),
+    minActiveMs: options.minActiveMs ?? defaults.minActiveMs,
     minRestFrames: Math.max(1, Math.floor(options.minRestFrames ?? defaults.minRestFrames)),
     minConfidence: options.minConfidence ?? defaults.minConfidence,
     maxFrameGapMs: options.maxFrameGapMs ?? defaults.maxFrameGapMs,
   };
   if (!(resolved.smoothing > 0 && resolved.smoothing <= 1)) {
     throw new RangeError("Detector: smoothing must be in (0, 1].");
+  }
+  if (!(resolved.minActiveMs >= 0 && Number.isFinite(resolved.minActiveMs))) {
+    throw new RangeError("Detector: minActiveMs must be a finite number >= 0.");
   }
   if (!(resolved.minConfidence >= 0 && resolved.minConfidence <= 1)) {
     throw new RangeError("Detector: minConfidence must be between 0 and 1.");
@@ -67,9 +86,10 @@ export interface MetricThresholds {
 
 /**
  * Shared engine of the single-signal detectors (blink, mouth, smile): extract
- * one value per frame, smooth it, run it through a `TemporalTrigger`, and
- * build typed events. Missing data, a long gap between frames or a change of
- * metric disarms the detector, so continuity is always required.
+ * one value per frame, smooth it, map it to the trigger signal (`signal()`,
+ * identity by default), run it through a `TemporalTrigger`, and build typed
+ * events. Missing data, a long gap between frames or a change of metric
+ * disarms the detector, so continuity is always required.
  */
 export abstract class ScalarMovementDetector<TMetric extends string, TEvent extends MovementEvent> {
   protected readonly temporal: ResolvedTemporalOptions;
@@ -104,6 +124,15 @@ export abstract class ScalarMovementDetector<TMetric extends string, TEvent exte
   protected abstract thresholds(metric: TMetric): MetricThresholds;
   protected abstract buildEvent(base: MovementEvent, metric: TMetric): TEvent;
 
+  /**
+   * Maps the smoothed natural-unit value to the unit of `thresholds()` (e.g.
+   * a fraction of the user's baseline). Called once per frame with data.
+   * Event peaks are reported in this unit unless `buildEvent` converts them.
+   */
+  protected signal(value: number): number {
+    return value;
+  }
+
   protected process(input: DetectorInput, timestamp?: number): DetectorResult<TEvent> & { readonly metric: TMetric | null } {
     const ts = frameTimestamp(input, timestamp);
     const gap = this.lastTimestamp === null ? 0 : ts - this.lastTimestamp;
@@ -125,7 +154,7 @@ export abstract class ScalarMovementDetector<TMetric extends string, TEvent exte
 
     const value = this.smoother.push(sample.value);
     const sign = th.decreasing ? -1 : 1;
-    const step = trigger.update(sign * value, ts);
+    const step = trigger.update(sign * this.signal(value), ts);
 
     let event: TEvent | null = null;
     if (step.fired) {
@@ -154,6 +183,7 @@ export abstract class ScalarMovementDetector<TMetric extends string, TEvent exte
       enter: sign * th.enter,
       exit: sign * th.exit,
       minActiveFrames: this.temporal.minActiveFrames,
+      minActiveMs: this.mode === "hold" ? this.temporal.minActiveMs : 0,
       minRestFrames: this.temporal.minRestFrames,
       minConfidence: this.temporal.minConfidence,
       maxActiveMs: this.maxActiveMs,

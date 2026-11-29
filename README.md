@@ -5,7 +5,7 @@ SDK for camera capture, face detection, facial analysis and Face Liveness flows 
 - **Camera**: front-camera capture with standard errors and guaranteed release of the tracks.
 - **Two face engines**: [face-api.js 0.22.2](https://github.com/justadudewhohacks/face-api.js) (default) and [MediaPipe Face Landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker) (blendshapes and head pose), behind one `FaceEngine` contract.
 - **Facial analysis**: face presence, position, distance, stability, eyes (EAR), mouth (MAR) and head pose.
-- **Movement detectors**: blink, open mouth, smile, head turn and tilt. They are temporal, smoothed and confidence-scored, and you can use each one on its own.
+- **Movement detectors**: blink, open mouth, smile, head turn (plus look up/down and tilt as standalone `HeadPoseDetector` movements). They are temporal, confidence-scored, and you can use each one on its own.
 - **Liveness challenges**: random sequence per session, with timeouts, retries and progress.
 - **Sessions and events**: one programmatic API (`FacialCheck`) with typed events.
 - **PAD interface**: plug in any Presentation Attack Detection provider. Its verdict is kept apart from the challenges.
@@ -168,6 +168,7 @@ Every option is optional. `FacialCheck`, `useFacialCheck` and `<FaceLiveness>` t
 | `padDetector` | none | A `PresentationAttackDetector` (see [PAD](#presentation-attack-detection-pad)). |
 | `pad` | `{ maxFrames: 3 }` | Most in-memory frames captured for the PAD per session, and `timeoutMs`. |
 | `maxFps` | `15` | Upper bound on processed frames per second. |
+| `blinkMaxFps` | `30` | Upper bound on processed frames per second while the `blink` challenge is active (never below `maxFps`), so a 100–300 ms blink is seen in at least one frame. |
 | `maxDetectionErrors` | `5` | Consecutive failed detections before the session ends with `ENGINE_ERROR`. |
 | `now`, `random`, `createSessionId`, `scheduler` | `Date.now`, `Math.random`, `crypto.randomUUID`, `requestAnimationFrame` | Injectable clock, random source, id generator and frame scheduler, mostly for tests. |
 
@@ -456,7 +457,6 @@ Hook behavior:
 | `smile` | Smile | `SmileDetector`: mouth width relative to the eyes, or the `mouthSmile*` blendshapes |
 | `turn-left` | Turn the head to their own left | `HeadPoseDetector` (yaw) |
 | `turn-right` | Turn the head to their own right | `HeadPoseDetector` (yaw) |
-| `head-tilt` | Tilt the head | `HeadPoseDetector` (roll) |
 
 ### Challenges by engine
 
@@ -467,7 +467,6 @@ Hook behavior:
 | `smile` | yes | yes |
 | `turn-left` | yes | yes |
 | `turn-right` | yes | yes |
-| `head-tilt` | yes | yes |
 
 **Why no `blink` with face-api.js:** its 68 landmarks don't follow the eyelids. On real video, the eye aspect ratio drops only about 8–13% during a blink, while it moves just as much from frame to frame with the eyes open. MediaPipe's drops about 85%. No threshold, fixed or relative, catches blinks with face-api.js without also firing with open eyes.
 
@@ -481,7 +480,15 @@ A custom `FaceEngine` declares what it supports with `supportedChallenges`; with
 
 The standalone `BlinkDetector` still accepts face-api.js landmarks, but don't rely on it with that engine.
 
-A challenge only advances when its detector confirms the movement. The detectors smooth the signal with an EMA and use hysteresis thresholds. They also need a neutral face first and at least 2 frames past the threshold, so one noisy frame never passes a challenge. Every challenge has its own state: `pending` → `active` → `completed` | `failed` | `timeout`, plus `attempts`, `failureReason` (`timeout`, `face-lost`, `aborted`) and `evidence`. Left and right always mean the **subject's own** sides, whatever the preview mirroring.
+A challenge only advances when its detector confirms the movement, and **one natural movement is enough**: nobody has to repeat a gesture. Every detector needs to see the face at rest first (one frame) and uses hysteresis thresholds, so only a real rest → movement transition counts.
+
+- **Held movements** (`open-mouth`, `smile`, `turn-left`, `turn-right`) are lightly smoothed (EMA `0.7`) and confirmed after **100 ms** (and 2 frames) past the threshold, the same at 10, 15 or 30 fps. A 1-frame spike never passes.
+- **`blink`** is not smoothed and is confirmed by a **single closed frame** between two open ones (at 10 fps a blink may be seen in one frame only). Thresholds are relative to the user's own open-eye level (`closedRatio` `0.6`, `openRatio` `0.8`), learned while the eyes are open, so narrow eyes or a face looking down at a phone still work, and jitter with the eyes open stays far from the closed threshold. `thresholdMode: "absolute"` restores fixed thresholds.
+- While a challenge is active, its `progress` rises as the movement starts (towards the threshold) and while it is held, so the UI can show feedback during the gesture.
+
+`head-tilt` was removed: passing it in `challenges` throws `INVALID_CONFIG` with a message pointing to `turn-left` / `turn-right`.
+
+ Every challenge has its own state: `pending` → `active` → `completed` | `failed` | `timeout`, plus `attempts`, `failureReason` (`timeout`, `face-lost`, `aborted`) and `evidence`. Left and right always mean the **subject's own** sides, whatever the preview mirroring.
 
 ## Events
 

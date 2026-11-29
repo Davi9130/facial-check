@@ -10,7 +10,11 @@ import type {
   HeadPoseThresholds,
   SmoothedHeadPose,
 } from "../types/detector.types";
-import { frameTimestamp, isFaceAnalysis, resolveTemporalOptions, toMovementEvent, type ResolvedTemporalOptions } from "./MovementDetector";
+import {
+  frameTimestamp,
+  HOLD_TEMPORAL_DEFAULTS,
+  isFaceAnalysis,
+  resolveTemporalOptions, toMovementEvent, type ResolvedTemporalOptions } from "./MovementDetector";
 import { ExponentialMovingAverage } from "./smoothing";
 import { TemporalTrigger } from "./TemporalTrigger";
 
@@ -39,8 +43,9 @@ const DEFAULT_THRESHOLDS: Readonly<Record<Axis, Required<HeadPoseThresholds>>> =
  * the smoothed head pose.
  *
  * Each movement must start from rest on its axis (|angle| below `exit` for
- * `minRestFrames`), go past `enter` and stay there for `minActiveFrames`.
- * The head must come back to rest before the same movement counts again.
+ * `minRestFrames`), go past `enter` and stay there for `minActiveMs` (and
+ * `minActiveFrames`). The head must come back to rest before the same
+ * movement counts again.
  * Directions are the subject's own (`turn-left` = the subject turns to their left).
  */
 export class HeadPoseDetector {
@@ -53,13 +58,7 @@ export class HeadPoseDetector {
   private lastTimestamp: number | null = null;
 
   constructor(options: HeadPoseDetectorOptions = {}) {
-    this.temporal = resolveTemporalOptions(options, {
-      smoothing: 0.5,
-      minActiveFrames: 4,
-      minRestFrames: 3,
-      minConfidence: 0.3,
-      maxFrameGapMs: 500,
-    });
+    this.temporal = resolveTemporalOptions(options, HOLD_TEMPORAL_DEFAULTS);
     this.movements = [...new Set(options.movements ?? HEAD_MOVEMENTS)];
     for (const m of this.movements) {
       if (!(m in MOVEMENTS)) throw new RangeError(`HeadPoseDetector: unknown movement "${String(m)}".`);
@@ -81,6 +80,7 @@ export class HeadPoseDetector {
           enter: th.enter,
           exit: th.exit,
           minActiveFrames: this.temporal.minActiveFrames,
+          minActiveMs: this.temporal.minActiveMs,
           minRestFrames: this.temporal.minRestFrames,
           minConfidence: this.temporal.minConfidence,
           maxActiveMs: Infinity,
@@ -140,9 +140,12 @@ export class HeadPoseDetector {
         events.push({ ...toMovementEvent(step.fired, sign), type: "head-movement", direction: m });
         this.eventCounts[m] = (this.eventCounts[m] ?? 0) + 1;
       }
-      if ((step.phase === "active" || step.fired) && step.progress >= progress) {
+      // Armed movements report progress as the head moves towards the threshold.
+      if (step.fired) {
+        progress = Math.max(progress, step.progress);
+      } else if ((step.phase === "active" || step.phase === "ready") && step.progress > 0 && step.progress >= progress) {
         progress = step.progress;
-        activeMovement = step.phase === "active" ? m : activeMovement;
+        activeMovement = m;
       }
     }
 

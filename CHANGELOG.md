@@ -6,7 +6,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Removed
+
+- **Breaking:** the `head-tilt` challenge (`HeadTiltChallenge`, `CHALLENGES.HEAD_TILT`, its texts in the three locales). It was unreliable on phones. Passing `"head-tilt"` in `challenges` now throws `INVALID_CONFIG` explaining that it was removed (use `turn-left` / `turn-right`). `HeadPoseDetector` still detects `tilt-left` / `tilt-right` as standalone movements.
+
+### Changed
+
+- **One natural gesture completes a challenge.** Measured on synthetic MediaPipe-like sequences (`npm run bench`), a blink at 15 fps went from 0–14% to 100% recognized on the first try; open mouth, smile and head turn from 1–71% to 88–100% at 10–15 fps, with no false events at rest.
+- `BlinkDetector`: no smoothing by default (`smoothing: 1`), a single closed frame between two open frames is enough (`minActiveFrames: 1`, `minRestFrames: 1`), thresholds relative to the user's own open-eye level by default (`thresholdMode: "relative"`, `closedRatio: 0.6`, `openRatio: 0.8`), `minConfidence: 0.25`. The absolute `closedOpenness` default is now `0.45`.
+- `MouthDetector`, `SmileDetector`, `HeadPoseDetector`: confirmation by time (`minActiveMs: 100`, at least 2 frames) instead of frame count, smoothing `0.7` (was `0.5`), armed after 1 frame at rest (was 3), `minConfidence: 0.25` (was `0.3`). `MouthDetector` openness thresholds `0.35` / `0.2` (were `0.4` / `0.25`); `SmileDetector` `smileThreshold` `0.45` (was `0.5`).
+- Challenge `progress` now rises while the movement approaches its threshold (up to 0.5) and while it is held (0.5 → 0.99), instead of staying at 0 until the threshold is crossed. `HeadPoseDetectorResult.activeMovement` is also set for an armed movement that is already moving.
+- `minActiveFrames` accepts `1` (the minimum was `2`).
+- The session frame-rate limit tolerates 2 ms of jitter, so frames 33 ms apart are processed at 30 fps instead of 15.
+
 ### Added
+
+- `blinkMaxFps` (default `30`): processing rate while the `blink` challenge is active.
+- `minActiveMs` on every detector, `thresholdMode` / `closedRatio` / `openRatio` and `openEyeLevel` on `BlinkDetector`, `REMOVED_CHALLENGES`.
+- `bench/gestures.bench.ts`: attempts and latency until each gesture is recognized, at 10 / 15 / 30 fps.
 
 - i18n for every text of the React components. Built-in locales `pt-BR` (default), `en` and `es`, exported as `ptBR`, `en`, `es` and `locales`.
 - `locale` prop (`"pt-BR"`, `"en"`, `"es"`, a registered code or `"auto"`) and `messages` prop on `FaceLiveness`, `ChallengeInstructions`, `LivenessProgress` and `FaceCamera`. The partial `texts` prop now applies on top of the chosen locale.

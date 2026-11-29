@@ -2,10 +2,13 @@
  * Movement detector types (TASK 06).
  *
  * Detectors turn a stream of per-frame analyses into **movement events**
- * (a blink, an open mouth, a smile, a head turn). Every event needs several
- * consecutive frames: values are smoothed over time, thresholds use
- * hysteresis, and the detector must first see the face at rest. A single
- * noisy frame never produces an event.
+ * (a blink, an open mouth, a smile, a head turn). Thresholds use hysteresis
+ * and the detector must first see the face at rest, so only a real rest →
+ * movement transition produces an event. Held movements (mouth, smile, head)
+ * must last `minActiveMs` and at least two frames; a blink needs a single
+ * closed frame between two open ones, but only when the eyes close well
+ * below the user's own open-eye level, so noise with the eyes open never
+ * counts.
  *
  * Detectors accept either a `FaceAnalysis` (from `FaceAnalyzer`) or a raw
  * `FaceDetectionResult` (from any `FaceEngine`), and are independent of the
@@ -34,9 +37,18 @@ export interface TemporalDetectorOptions {
    * `1` disables smoothing.
    */
   smoothing?: number;
-  /** Consecutive frames past the activation threshold needed to count the movement. */
+  /**
+   * Consecutive frames past the activation threshold needed to count the
+   * movement. Default: `2` for held movements, `1` for blinks.
+   */
   minActiveFrames?: number;
-  /** Consecutive frames at rest needed to arm the detector (and, for blinks, to confirm the reopening). */
+  /**
+   * Held movements (mouth, smile, head): time in ms the signal must stay past
+   * the activation threshold, counted from the first active frame. It makes
+   * the hold independent of the frame rate. Default: `100`. Ignored by blinks.
+   */
+  minActiveMs?: number;
+  /** Consecutive frames at rest needed to arm the detector (and, for blinks, to confirm the reopening). Default: `1`. */
   minRestFrames?: number;
   /** Events with a confidence below this (0–1) are discarded. */
   minConfidence?: number;
@@ -94,13 +106,26 @@ export type BlinkEvent = MovementEvent<"blink"> & {
 };
 
 export interface BlinkDetectorOptions extends TemporalDetectorOptions {
-  /** Smoothed EAR below which the eyes count as closed. Default: `0.2`. */
+  /**
+   * How the closed / open thresholds are set:
+   * - `"relative"` (default): as a fraction of the user's own open-eye level
+   *   (`closedRatio` / `openRatio`), learned while the eyes are open. Works
+   *   for narrow eyes and for a face looking down at a phone, where the open
+   *   eyes already read as half closed.
+   * - `"absolute"`: fixed values (`closedEar` / `openEar` / `closedOpenness` / `openOpenness`).
+   */
+  thresholdMode?: "relative" | "absolute";
+  /** Relative mode: the eyes count as closed at or below this fraction of the open-eye level. Default: `0.6`. */
+  closedRatio?: number;
+  /** Relative mode: the eyes count as open again above this fraction of the open-eye level. Default: `0.8`. */
+  openRatio?: number;
+  /** Absolute mode: EAR below which the eyes count as closed. Default: `0.2`. */
   closedEar?: number;
-  /** Smoothed EAR above which the eyes count as open again (hysteresis). Default: `0.25`. */
+  /** Absolute mode: EAR above which the eyes count as open again (hysteresis). Default: `0.25`. */
   openEar?: number;
-  /** Smoothed eye openness (0–1) below which the eyes count as closed, when no EAR is used. Default: `0.4`. */
+  /** Absolute mode: eye openness (0–1) below which the eyes count as closed, when no EAR is used. Default: `0.45`. */
   closedOpenness?: number;
-  /** Smoothed eye openness (0–1) above which the eyes count as open again. Default: `0.6`. */
+  /** Absolute mode: eye openness (0–1) above which the eyes count as open again. Default: `0.6`. */
   openOpenness?: number;
   /** Longest time the eyes may stay closed for it to still count as a blink. Default: `700`. */
   maxClosedMs?: number;
@@ -126,9 +151,9 @@ export interface MouthDetectorOptions extends TemporalDetectorOptions {
   openMar?: number;
   /** Smoothed MAR below which the mouth counts as closed again (hysteresis). Default: `0.25`. */
   closedMar?: number;
-  /** Smoothed openness (0–1) at or above which the mouth counts as open, when no MAR is used. Default: `0.4`. */
+  /** Smoothed openness (0–1) at or above which the mouth counts as open, when no MAR is used. Default: `0.35`. */
   openOpenness?: number;
-  /** Smoothed openness (0–1) below which the mouth counts as closed again. Default: `0.25`. */
+  /** Smoothed openness (0–1) below which the mouth counts as closed again. Default: `0.2`. */
   closedOpenness?: number;
   /** Used to analyze raw `FaceDetectionResult` inputs. */
   mouth?: MouthAnalyzerOptions;
@@ -143,7 +168,7 @@ export type MouthDetectorResult = DetectorResult<MouthOpenEvent> & {
 export type SmileEvent = MovementEvent<"smile">;
 
 export interface SmileDetectorOptions extends TemporalDetectorOptions {
-  /** Smoothed smile score (0–1) at or above which the face counts as smiling. Default: `0.5`. */
+  /** Smoothed smile score (0–1) at or above which the face counts as smiling. Default: `0.45`. */
   smileThreshold?: number;
   /** Smoothed smile score below which the face counts as neutral again (hysteresis). Default: `0.3`. */
   neutralThreshold?: number;
@@ -195,7 +220,10 @@ export type HeadPoseDetectorResult = Omit<DetectorResult<HeadMovementEvent>, "ra
   readonly pose: SmoothedHeadPose | null;
   /** Phase of each enabled movement. */
   readonly phases: Readonly<Partial<Record<HeadMovement, DetectorPhase>>>;
-  /** Movement currently happening (the most advanced one), if any. */
+  /**
+   * Movement in progress (the most advanced one), if any: past its threshold,
+   * or armed and already moving towards it.
+   */
   readonly activeMovement: HeadMovement | null;
   /** Progress of the most advanced movement, from 0 to 1. */
   readonly progress: number;
