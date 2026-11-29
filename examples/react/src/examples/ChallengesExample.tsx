@@ -4,7 +4,7 @@ import type { ExampleProps } from "../App";
 import { engineOptions } from "../engine";
 import { ErrorBox } from "./shared";
 
-const CHALLENGES: readonly ChallengeType[] = ["blink", "open-mouth", "smile", "turn-left", "turn-right", "head-tilt"];
+const CHALLENGES: readonly ChallengeType[] = ["blink", "open-mouth", "smile", "turn-left", "turn-right"];
 
 const LABELS: Record<ChallengeType, string> = {
   blink: "Piscar",
@@ -12,7 +12,6 @@ const LABELS: Record<ChallengeType, string> = {
   smile: "Sorrir",
   "turn-left": "Virar à esquerda",
   "turn-right": "Virar à direita",
-  "head-tilt": "Inclinar a cabeça",
 };
 
 /**

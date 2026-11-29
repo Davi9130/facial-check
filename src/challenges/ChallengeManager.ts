@@ -17,7 +17,7 @@ import type {
   ChallengeType,
 } from "../types/challenge.types";
 import type { DetectorInput } from "../types/detector.types";
-import { CHALLENGE_FACTORIES, CHALLENGE_TYPES, isChallengeType } from "./catalog";
+import { CHALLENGE_FACTORIES, CHALLENGE_TYPES, isChallengeType, REMOVED_CHALLENGES } from "./catalog";
 import { ChallengeRandomizer } from "./ChallengeRandomizer";
 
 const DEFAULT_SETTINGS: Readonly<Required<ChallengeSettings>> = {
@@ -95,7 +95,9 @@ export class ChallengeManager {
   constructor(options: ChallengeManagerOptions = {}) {
     const pool = [...new Set(options.challenges ?? CHALLENGE_TYPES)];
     for (const t of pool) {
-      if (!isChallengeType(t)) throw new RangeError(`ChallengeManager: unknown challenge "${String(t)}".`);
+      if (isChallengeType(t)) continue;
+      const removed = Object.hasOwn(REMOVED_CHALLENGES, t) ? REMOVED_CHALLENGES[t as string] : undefined;
+      throw new RangeError(`ChallengeManager: ${removed ?? `unknown challenge "${String(t)}"`}.`);
     }
     if (pool.length === 0) throw new RangeError("ChallengeManager: at least one challenge is required.");
     this.pool = pool;

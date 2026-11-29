@@ -4,7 +4,6 @@ import {
   CHALLENGE_FACTORIES,
   CHALLENGE_TYPES,
   CHALLENGES,
-  HeadTiltChallenge,
   isChallengeType,
   OpenMouthChallenge,
   SmileChallenge,
@@ -19,16 +18,16 @@ function run(challenge: Challenge, poses: readonly Pose[]): ChallengeStep[] {
 }
 
 describe("challenge catalog", () => {
-  it("has the six initial challenges with their public ids", () => {
+  it("has the five challenges with their public ids", () => {
     expect(CHALLENGES).toEqual({
       BLINK: "blink",
       OPEN_MOUTH: "open-mouth",
       SMILE: "smile",
       TURN_LEFT: "turn-left",
       TURN_RIGHT: "turn-right",
-      HEAD_TILT: "head-tilt",
     });
-    expect(CHALLENGE_TYPES).toHaveLength(6);
+    expect(CHALLENGE_TYPES).toHaveLength(5);
+    expect(isChallengeType("head-tilt")).toBe(false);
     expect(isChallengeType("blink")).toBe(true);
     expect(isChallengeType("nod")).toBe(false);
   });
@@ -44,7 +43,6 @@ describe.each([
   ["smile", () => new SmileChallenge()],
   ["turn-left", () => new TurnLeftChallenge()],
   ["turn-right", () => new TurnRightChallenge()],
-  ["head-tilt", () => new HeadTiltChallenge()],
 ] as const)("%s challenge", (type, create) => {
   it("completes once when the movement is performed, with evidence", () => {
     const steps = run(create(), PERFORM[type]);
@@ -71,10 +69,11 @@ describe.each([
   });
 });
 
-describe("head-tilt", () => {
-  it("accepts a tilt to either side", () => {
-    const left = run(new HeadTiltChallenge(), [...rep("neutral", 5), ...rep("roll-left", 10)]);
-    expect(left.find((s) => s.completed)?.evidence?.direction).toBe("tilt-left");
+describe("turn challenges", () => {
+  it("ignore a head tilt", () => {
+    const tilt = [...rep("neutral", 5), ...rep("roll-right", 10), ...rep("neutral", 6)] as const;
+    expect(run(new TurnLeftChallenge(), tilt).some((s) => s.completed)).toBe(false);
+    expect(run(new TurnRightChallenge(), tilt).some((s) => s.completed)).toBe(false);
   });
 });
 

@@ -103,9 +103,9 @@ describe("ChallengeManager — randomization", () => {
   });
 
   it("keeps the configured order when randomChallenges is off", () => {
-    const { manager } = setup({ challenges: ["smile", "blink", "head-tilt"] });
+    const { manager } = setup({ challenges: ["smile", "blink", "turn-right"] });
     manager.start({ timestamp: 0 });
-    expect(manager.getChallenges().map((c) => c.type)).toEqual(["smile", "blink", "head-tilt"]);
+    expect(manager.getChallenges().map((c) => c.type)).toEqual(["smile", "blink", "turn-right"]);
   });
 });
 

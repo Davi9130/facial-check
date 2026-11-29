@@ -29,7 +29,6 @@ export const ptBR: LivenessTexts = {
     smile: "Sorria",
     "turn-left": "Vire a cabeça para a esquerda",
     "turn-right": "Vire a cabeça para a direita",
-    "head-tilt": "Incline a cabeça para o lado",
   },
   issues: {
     "no-face": "Posicione o rosto dentro da moldura",

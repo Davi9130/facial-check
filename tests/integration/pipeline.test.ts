@@ -30,8 +30,9 @@ const PERFORM: Record<ChallengeType, Shot[]> = {
   smile: [...rep(NEUTRAL, 8), ...ramp("smile", 0, 1, 3), ...rep({ smile: 1 }, 12), ...ramp("smile", 1, 0, 3), ...rep(NEUTRAL, 6)],
   "turn-left": [...rep(NEUTRAL, 8), ...ramp("yaw", 0, -35, 5), ...rep({ yaw: -35 }, 12), ...ramp("yaw", -35, 0, 5), ...rep(NEUTRAL, 8)],
   "turn-right": [...rep(NEUTRAL, 8), ...ramp("yaw", 0, 35, 5), ...rep({ yaw: 35 }, 12), ...ramp("yaw", 35, 0, 5), ...rep(NEUTRAL, 8)],
-  "head-tilt": [...rep(NEUTRAL, 8), ...ramp("roll", 0, 30, 5), ...rep({ roll: 30 }, 12), ...ramp("roll", 30, 0, 5), ...rep(NEUTRAL, 8)],
 };
+
+const TILT_RIGHT: Shot[] = [...rep(NEUTRAL, 8), ...ramp("roll", 0, 30, 5), ...rep({ roll: 30 }, 12), ...ramp("roll", 30, 0, 5), ...rep(NEUTRAL, 8)];
 
 function run<R>(shots: readonly Shot[], step: (analysis: ReturnType<FaceAnalyzer["analyze"]>, ts: number) => R, start = 0) {
   const analyzer = new FaceAnalyzer();
@@ -64,12 +65,12 @@ describe("pipeline — detectors on synthetic landmarks", () => {
   });
 
   it.each([
-    ["turn-left", "turn-left"],
-    ["turn-right", "turn-right"],
-    ["head-tilt", "tilt-right"],
-  ] as const)("HeadPoseDetector reports %s as %s", (challenge, direction) => {
+    ["turn-left", PERFORM["turn-left"], "turn-left"],
+    ["turn-right", PERFORM["turn-right"], "turn-right"],
+    ["tilt-right", TILT_RIGHT, "tilt-right"],
+  ] as const)("HeadPoseDetector reports %s", (_name, shots, direction) => {
     const d = new HeadPoseDetector();
-    const { out } = run(PERFORM[challenge], (a, ts) => d.update(a, ts));
+    const { out } = run(shots, (a, ts) => d.update(a, ts));
     expect(out.flatMap((r) => (r.event ? [r.event.direction] : []))).toEqual([direction]);
   });
 
@@ -81,7 +82,7 @@ describe("pipeline — detectors on synthetic landmarks", () => {
 });
 
 describe("pipeline — ChallengeManager on synthetic landmarks", () => {
-  const ALL: ChallengeType[] = ["blink", "open-mouth", "smile", "turn-left", "turn-right", "head-tilt"];
+  const ALL: ChallengeType[] = ["blink", "open-mouth", "smile", "turn-left", "turn-right"];
 
   it.each(ALL)("validates %s from geometry alone", (type) => {
     const manager = new ChallengeManager({ challenges: [type], randomChallenges: false, now: () => 0 });

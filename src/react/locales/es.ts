@@ -29,7 +29,6 @@ export const es: LivenessTexts = {
     smile: "Sonríe",
     "turn-left": "Gira la cabeza hacia la izquierda",
     "turn-right": "Gira la cabeza hacia la derecha",
-    "head-tilt": "Inclina la cabeza hacia un lado",
   },
   issues: {
     "no-face": "Coloca tu rostro dentro del marco",
