@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-11-29
+
+First version published to npm. `0.1.0` was tagged in the repository but never published, so the notes below are relative to it.
+
 ### Removed
 
 - **Breaking:** the `head-tilt` challenge (`HeadTiltChallenge`, `CHALLENGES.HEAD_TILT`, its texts in the three locales). It was unreliable on phones. Passing `"head-tilt"` in `challenges` now throws `INVALID_CONFIG` explaining that it was removed (use `turn-left` / `turn-right`). `HeadPoseDetector` still detects `tilt-left` / `tilt-right` as standalone movements.
@@ -44,7 +48,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [0.1.0] - 2026-11-27
 
-First public release.
+First release (tagged in the repository; not published to npm).
 
 ### Added
 
@@ -115,5 +119,6 @@ First public release.
 - `examples/react` is a Vite + React demo with six examples: basic detection, face capture, challenges, full liveness, headless, and PAD integration.
 - The README covers installation, requirements, configuration, model loading, the programmatic, React and headless APIs, challenges, events, PAD, errors, limitations, security and privacy (LGPD, biometric data, image retention), and the licenses of models and dependencies.
 
-[Unreleased]: https://github.com/Davi9130/facial-check/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/Davi9130/facial-check/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/Davi9130/facial-check/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/Davi9130/facial-check/releases/tag/v0.1.0

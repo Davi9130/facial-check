@@ -1,6 +1,6 @@
 {
   "name": "facial-check",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Modular SDK for camera capture, face detection, facial analysis and Face Liveness challenges, with a framework-agnostic core and React bindings.",
   "license": "MIT",
   "author": "Davi da Costa",
