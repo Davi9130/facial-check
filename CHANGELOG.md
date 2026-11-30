@@ -16,6 +16,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Live hints for head turns: `ChallengeHint` (`look-straight`, `keep-turning`, `wrong-direction`) in `ChallengeStep.hint` and `ChallengeProgress.hint`, shown by `<FaceLiveness>` and `getInstruction({ hint })`, with `texts.hints` in the three locales.
 - `DirectionCue` component and `getTurnScreenSide()`: animated arrows at the side the head should turn to, following the preview mirroring. `<FaceLiveness>` shows them (`showDirectionCue`, `classNames.directionCue`).
 - `<FaceLiveness haptics>` (default `true`): short vibration when a challenge is completed.
+- Hints for `open-mouth` and `smile`: `relax-face`, `open-wider`, `smile-bigger`.
+- Lighting check (`lighting` option, on by default): new face issues `too-dark` and `backlit`, `FaceAnalysis.lighting` (`LightingAnalysis`), `LightingAnalyzer`, `LightingSampler` and `measureBrightness()`. `getInstruction()` returns it as `notice` while a challenge runs, shown under the instruction.
+- `graceMs` (default `2000`): extra time past `timeoutMs` while the movement is under way. `ChallengeProgress.remainingMs`. `<FaceLiveness countdownMs>` (default `3000`) shows the last seconds (`texts.timeLeft`).
+- `captures.portrait` (default `true`): the most frontal picture taken while the face was ready, in `result.captures.portrait` (`PortraitCapture`), and first frame of the GIF.
+- `<FaceLiveness voice>` and `useVoiceGuide()`: instructions read aloud with the Web Speech API (off by default).
+- React example: "Modo debug" in the Liveness tab, with live yaw, learned baseline, stillness, hint, mouth / smile / eye values, lighting and FPS, to calibrate thresholds on real faces.
 - `HeadPoseDetectorResult`: `baseline`, `relative` and `still`. `TemporalTrigger.getPhase()`.
 
 - `captures` option (off by default): one picture per completed challenge and an animated GIF built from them, returned as Blobs in `result.captures` (`FacialCheckCaptures`). New non-fatal error code `CAPTURE_ERROR`.

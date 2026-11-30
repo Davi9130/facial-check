@@ -41,6 +41,8 @@ export interface LivenessTexts {
   challengeRetry: string;
   /** Step label. Placeholders: `{current}` (current step, 1-based) and `{total}` (number of challenges). */
   step: string;
+  /** Countdown of the last seconds of an attempt. Placeholder: `{seconds}`. */
+  timeLeft: string;
   /** Accessible label of the progress bar. */
   progressLabel: string;
   /** Accessible label of the camera preview (`FaceCamera`). */

@@ -33,6 +33,12 @@ function CapturesView({ captures }: { captures: FacialCheckCaptures }) {
   if (!urls) return null;
   return (
     <div className="captures">
+      {urls.portrait && (
+        <figure>
+          <img src={urls.portrait} alt="Foto de frente" />
+          <figcaption>Foto de frente{captures.portrait ? ` (yaw ${captures.portrait.yaw.toFixed(0)}°)` : ""}</figcaption>
+        </figure>
+      )}
       {urls.gif && (
         <figure>
           <img src={urls.gif} alt="GIF dos desafios" />
@@ -55,15 +61,17 @@ function CapturesView({ captures }: { captures: FacialCheckCaptures }) {
 
 /** Object URLs for the blobs, revoked when the captures change or the view unmounts. */
 function useObjectUrls(captures: FacialCheckCaptures) {
-  const [urls, setUrls] = useState<{ gif: string | null; frames: string[] } | null>(null);
+  const [urls, setUrls] = useState<{ gif: string | null; portrait: string | null; frames: string[] } | null>(null);
   useEffect(() => {
     const next = {
       gif: captures.gif ? URL.createObjectURL(captures.gif) : null,
+      portrait: captures.portrait ? URL.createObjectURL(captures.portrait.image) : null,
       frames: captures.frames.map((f) => URL.createObjectURL(f.image)),
     };
     setUrls(next);
     return () => {
       if (next.gif) URL.revokeObjectURL(next.gif);
+      if (next.portrait) URL.revokeObjectURL(next.portrait);
       next.frames.forEach((url) => URL.revokeObjectURL(url));
     };
   }, [captures]);
@@ -76,6 +84,7 @@ function summarize(captures: FacialCheckCaptures | null) {
   const blob = (b: Blob) => `${b.type}, ${(b.size / 1024).toFixed(1)} KB`;
   return {
     frames: captures.frames.map(({ image, ...rest }) => ({ ...rest, image: blob(image) })),
+    portrait: captures.portrait ? { ...captures.portrait, image: blob(captures.portrait.image) } : null,
     gif: captures.gif ? blob(captures.gif) : null,
   };
 }

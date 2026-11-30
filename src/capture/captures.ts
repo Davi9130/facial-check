@@ -3,6 +3,7 @@ import type {
   ChallengeCapture,
   FacialCheckCaptureOptions,
   FacialCheckCaptures,
+  PortraitCapture,
 } from "../types/capture.types";
 import type { ChallengeType } from "../types/challenge.types";
 import { encodeGif } from "./gif";
@@ -25,6 +26,15 @@ export interface ResolvedCaptureOptions {
   readonly quality: number;
   /** `null` when the GIF is disabled. */
   readonly gif: { readonly delayMs: number; readonly maxWidth: number; readonly loop: boolean } | null;
+  readonly portrait: boolean;
+}
+
+/** Frontal picture kept in memory until the session ends. */
+export interface PendingPortrait {
+  readonly timestamp: number;
+  readonly canvas: HTMLCanvasElement;
+  readonly yaw: number;
+  readonly pitch: number;
 }
 
 /** Picture kept in memory until the session ends. */
@@ -65,7 +75,7 @@ export function resolveCaptureOptions(
     gif = { delayMs, maxWidth: gifMaxWidth, loop: g.loop ?? CAPTURE_DEFAULTS.gifLoop };
   }
 
-  return { maxWidth, mirror: o.mirror ?? CAPTURE_DEFAULTS.mirror, imageType, quality, gif };
+  return { maxWidth, mirror: o.mirror ?? CAPTURE_DEFAULTS.mirror, imageType, quality, gif, portrait: o.portrait ?? true };
 }
 
 /** Output size for a source of `width`x`height` bounded by `maxWidth` (never upscaled). */
@@ -79,15 +89,28 @@ export function fitWidth(width: number, height: number, maxWidth: number): { wid
  * A picture that cannot be encoded is skipped; a GIF that cannot be built is
  * `null`.
  */
-export async function buildCaptures(pending: readonly PendingCapture[], options: ResolvedCaptureOptions): Promise<FacialCheckCaptures> {
+export async function buildCaptures(
+  pending: readonly PendingCapture[],
+  options: ResolvedCaptureOptions,
+  pendingPortrait: PendingPortrait | null = null,
+): Promise<FacialCheckCaptures> {
   const frames: ChallengeCapture[] = [];
   for (const p of pending) {
     const image = await canvasToBlob(p.canvas, options.imageType, options.quality);
     if (image === null) continue;
     frames.push({ challenge: p.challenge, index: p.index, timestamp: p.timestamp, width: p.canvas.width, height: p.canvas.height, image });
   }
-  const gif = options.gif && pending.length > 0 ? buildGif(pending.map((p) => p.canvas), options.gif) : null;
-  return { frames, gif };
+  let portrait: PortraitCapture | null = null;
+  if (pendingPortrait) {
+    const image = await canvasToBlob(pendingPortrait.canvas, options.imageType, options.quality);
+    if (image) {
+      const { timestamp, canvas, yaw, pitch } = pendingPortrait;
+      portrait = { timestamp, width: canvas.width, height: canvas.height, image, yaw, pitch };
+    }
+  }
+  const canvases = [...(portrait && pendingPortrait ? [pendingPortrait.canvas] : []), ...pending.map((p) => p.canvas)];
+  const gif = options.gif && canvases.length > 0 ? buildGif(canvases, options.gif) : null;
+  return { frames, portrait, gif };
 }
 
 function buildGif(canvases: readonly HTMLCanvasElement[], options: NonNullable<ResolvedCaptureOptions["gif"]>): Blob | null {

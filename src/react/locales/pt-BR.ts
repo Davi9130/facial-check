@@ -16,6 +16,7 @@ export const ptBR: LivenessTexts = {
   challengeDone: "Muito bem!",
   challengeRetry: "Não detectamos o movimento. Vamos tentar de novo.",
   step: "Etapa {current} de {total}",
+  timeLeft: "Restam {seconds} s",
   progressLabel: "Progresso da verificação",
   cameraLabel: "Pré-visualização da câmera",
   permissionDenied: "Permita o acesso à câmera nas configurações do navegador para continuar.",
@@ -38,10 +39,15 @@ export const ptBR: LivenessTexts = {
     "too-far": "Aproxime o rosto da câmera",
     "partially-visible": "Deixe o rosto inteiro visível",
     unstable: "Mantenha o rosto parado",
+    "too-dark": "Procure um lugar mais iluminado",
+    backlit: "Evite luz forte atrás de você",
   },
   hints: {
     "look-straight": "Olhe para a frente para começar",
     "keep-turning": "Continue virando…",
     "wrong-direction": "Para o outro lado",
+    "relax-face": "Relaxe o rosto para começar",
+    "open-wider": "Abra mais a boca",
+    "smile-bigger": "Sorria mais",
   },
 };

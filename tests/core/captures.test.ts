@@ -54,6 +54,8 @@ async function capturedFlow(types: readonly ChallengeType[], captures: FacialChe
 
 afterEach(() => vi.restoreAllMocks());
 
+const captures0 = (t: { of: ReturnType<typeof setup>["of"] }) => t.of("completed")[0]?.captures;
+
 describe("captures — one picture per completed challenge and a GIF", () => {
   it("is off by default: nothing is captured and result.captures is null", async () => {
     const t = await capturedFlow(["blink", "smile"], undefined);
@@ -69,6 +71,9 @@ describe("captures — one picture per completed challenge and a GIF", () => {
     expect(t.facialCheck.getStatus()).toBe("completed");
     // Scaled from the 640x480 video to maxWidth, mirrored like the preview.
     expect(t.captureFrame).toHaveBeenCalledWith({ width: 320, height: 240, mirror: true });
+    // The face was ready and frontal before the first challenge: a portrait was kept.
+    expect(captures0(t)?.portrait).toMatchObject({ width: 320, height: 240, yaw: 0 });
+    expect(captures0(t)?.portrait?.image.type).toBe("image/jpeg");
     const result = t.of("completed")[0];
     const captures = result?.captures;
     expect(captures?.frames.map((f) => [f.challenge, f.index, f.width, f.height, f.image.type])).toEqual([
@@ -81,13 +86,24 @@ describe("captures — one picture per completed challenge and a GIF", () => {
 
     const gif = decodeGif(new Uint8Array(await (captures?.gif as Blob).arrayBuffer()));
     expect(gif).toMatchObject({ width: 160, height: 120, loops: true });
-    expect(gif.frames.map((f) => f.delayCs)).toEqual([40, 40, 40]);
+    // Portrait first, then one frame per challenge.
+    expect(gif.frames.map((f) => f.delayCs)).toEqual([40, 40, 40, 40]);
     // The status was not moved to a PAD phase when there is no PAD.
     expect(t.of("statusChange").map((e) => e.status)).not.toContain("analyzing-pad");
   });
 
+  it("skips the portrait with portrait: false", async () => {
+    stubContext();
+    const t = await capturedFlow(["blink", "smile"], { portrait: false });
+    const captures = t.facialCheck.getResults().captures;
+    expect(captures?.portrait).toBeNull();
+    expect(t.captureFrame).toHaveBeenCalledTimes(2);
+    const gif = decodeGif(new Uint8Array(await (captures?.gif as Blob).arrayBuffer()));
+    expect(gif.frames).toHaveLength(2);
+  });
+
   it("keeps pictures but skips the GIF with gif: false, and uses the requested format", async () => {
-    const t = await capturedFlow(["blink"], { gif: false, imageType: "image/png", mirror: false });
+    const t = await capturedFlow(["blink"], { gif: false, imageType: "image/png", mirror: false, portrait: false });
     expect(t.captureFrame).toHaveBeenCalledWith({ width: 640, height: 480, mirror: false });
     const captures = t.facialCheck.getResults().captures;
     expect(captures?.frames).toHaveLength(1);
@@ -132,7 +148,7 @@ describe("captures — one picture per completed challenge and a GIF", () => {
     await t.play(PERFORM.blink);
     await flush();
     expect(t.facialCheck.getStatus()).toBe("completed");
-    expect(t.facialCheck.getResults().captures).toEqual({ frames: [], gif: null });
+    expect(t.facialCheck.getResults().captures).toEqual({ frames: [], portrait: null, gif: null });
   });
 
   it("reports a failing GIF build as a non-fatal CAPTURE_ERROR", async () => {
@@ -160,6 +176,7 @@ describe("captures — configuration", () => {
       imageType: "image/jpeg",
       quality: 0.9,
       gif: { delayMs: 700, maxWidth: 320, loop: true },
+      portrait: true,
     });
   });
 

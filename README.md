@@ -158,6 +158,7 @@ Every option is optional. `FacialCheck`, `useFacialCheck` and `<FaceLiveness>` t
 | `timeoutMs` | `8000` | Time allowed for each attempt. |
 | `maxAttempts` | `2` | Attempts per challenge before it fails. |
 | `maxFaceLostMs` | `1500` | Longest time without a face before the attempt fails with `face-lost`. |
+| `graceMs` | `2000` | Extra time past `timeoutMs` while the movement is under way (challenge progress ≥ 0.2), so a user in the middle of the gesture isn't cut off. `0` disables it. `progress.remainingMs` gives the time left. |
 | `challengeSettings` | — | Per-challenge overrides of `timeoutMs`, `maxAttempts` and `maxFaceLostMs`, e.g. `{ blink: { timeoutMs: 5000 } }`. |
 | `detectors` | — | Thresholds of the movement detectors (`blink`, `mouth`, `smile`, `headPose`). |
 | `engine` | `"face-api"` | `"face-api"`, `"mediapipe"`, or any `FaceEngine` instance. |
@@ -168,6 +169,7 @@ Every option is optional. `FacialCheck`, `useFacialCheck` and `<FaceLiveness>` t
 | `analyzer` | — | `FaceAnalyzer` options (guide position and tolerance, `minFaceSize`, `maxFaceSize`, stability), or a custom analyzer. |
 | `padDetector` | none | A `PresentationAttackDetector` (see [PAD](#presentation-attack-detection-pad)). |
 | `pad` | `{ maxFrames: 3 }` | Most in-memory frames captured for the PAD per session, and `timeoutMs`. |
+| `lighting` | `true` | Lighting check: a few times per second the video is drawn into a 64 px canvas (never kept) to flag a `too-dark` or `backlit` face, in `FaceAnalysis.lighting` and `issues`. `false`, or `{ intervalMs: 400, minFaceBrightness: 60, backlitDifference: 60 }`. `<FaceLiveness>` shows it before the challenges, and as a notice under the challenge instruction while they run. |
 | `captures` | `false` | `true` or `{ maxWidth, mirror, imageType, quality, gif }`: one picture per completed challenge and an animated GIF, in `result.captures` (see [Captures and GIF](#captures-and-gif)). |
 | `maxFps` | `15` | Upper bound on processed frames per second. |
 | `blinkMaxFps` | `30` | Upper bound on processed frames per second while the `blink` challenge is active (never below `maxFps`), so a 100–300 ms blink is seen in at least one frame. |
@@ -270,6 +272,8 @@ Props are every `FacialCheckConfig` option, every `useFacialCheck` callback (`on
 | `mirrored` | `true` | Mirror the preview (selfie view). |
 | `showProgress` | `true` | Show the progress bar. |
 | `feedbackMs` | `900` | How long the per-challenge feedback stays visible. |
+| `countdownMs` | `3000` | Show "3 s left" under the instruction in the last milliseconds of an attempt (`texts.timeLeft`). `0` hides it. |
+| `voice` | `false` | Read the instructions aloud with the browser's speech synthesis: `true`, or `{ lang, rate, volume, repeatAfterMs }`. The language follows the UI locale. A text is spoken once it stays on screen for 350 ms, and the same text isn't repeated within 5 s. Also available as the `useVoiceGuide(text, enabled, lang)` hook. |
 | `showDirectionCue` | `true` | Animated arrows at the side of the oval the head should turn to (`turn-left` / `turn-right`). They follow `mirrored` and pulse in the warning color on `wrong-direction`. |
 | `haptics` | `true` | Short vibration when a challenge is completed, on phones that support `navigator.vibrate`. |
 | `className`, `style`, `classNames` | — | Classes for the root and the inner parts (`camera`, `guide`, `directionCue`, `instructions`, `progress`, `overlay`, `actions`, `button`, `logo`, `panel`). |
@@ -491,7 +495,7 @@ A challenge only advances when its detector confirms the movement, and **one nat
 - **`blink`** is not smoothed and is confirmed by a **single closed frame** between two open ones (at 10 fps a blink may be seen in one frame only). Thresholds are relative to the user's own open-eye level (`closedRatio` `0.6`, `openRatio` `0.8`), learned while the eyes are open, so narrow eyes or a face looking down at a phone still work, and jitter with the eyes open stays far from the closed threshold. `thresholdMode: "absolute"` restores fixed thresholds.
 - While a challenge is active, its `progress` rises as the movement starts (towards the threshold) and while it is held, so the UI can show feedback during the gesture.
 - **Head turns are measured from the user's own neutral pose.** `HeadPoseDetector` learns the pose the user holds while still (`baseline: "adaptive"`, at most `maxBaselineOffset` = 12° away from straight on), so a camera off to the side or below the screen doesn't make one direction impossible and the other one free. A turn counts at **16°** from that pose (`yaw: { enter: 16, exit: 8 }`). The head must be *still* at rest to arm a movement, so coming back from a turn to one side never counts as a turn to the other. `baseline: "absolute"` restores angles measured from 0°.
-- **Live hints.** During `turn-left` / `turn-right`, `progress.hint` (and `ChallengeStep.hint`) tells the user what to do: `look-straight` (the turn can't start until the head is still facing the screen), `keep-turning` (right way, not far enough yet) or `wrong-direction` (turned to the other side). `<FaceLiveness>` shows them as instructions (`texts.hints`) and with the `DirectionCue` arrows.
+- **Live hints.** `progress.hint` (and `ChallengeStep.hint`) tells the user what to do while a challenge runs. Head turns: `look-straight` (the turn can't start until the head is still facing the screen), `keep-turning` (right way, not far enough yet) or `wrong-direction` (turned to the other side). `open-mouth` / `smile`: `relax-face` (the face started already open or smiling), `open-wider` / `smile-bigger` (started, not wide enough yet). `blink` has none. `<FaceLiveness>` shows them as instructions (`texts.hints`), and head turns also with the `DirectionCue` arrows.
 
 `head-tilt` was removed: passing it in `challenges` throws `INVALID_CONFIG` with a message pointing to `turn-left` / `turn-right`.
 
@@ -514,7 +518,7 @@ Subscribe with `facialCheck.on(name, listener)`, or through the matching `on…`
 | `error` | `{ sessionId, error, fatal }` | An error happened. `fatal: true` means it ended the session. |
 | `warning` | `{ code, message, engine, challenges }` | `start()` skipped requested challenges the engine doesn't support (`UNSUPPORTED_CHALLENGES`). Not an error. |
 
-Face issues (`FaceAnalysisIssue`): `no-face`, `multiple-faces`, `not-centered`, `too-close`, `too-far`, `partially-visible`, `unstable`.
+Face issues (`FaceAnalysisIssue`): `no-face`, `multiple-faces`, `not-centered`, `too-close`, `too-far`, `partially-visible`, `unstable`, and, from the lighting check of `FacialCheck` sessions, `too-dark` and `backlit`.
 
 ## Building blocks (`facial-check/core` and `facial-check/detectors`)
 
@@ -595,6 +599,7 @@ Opt-in. With `captures`, the session takes one picture when each challenge is co
   onSuccess={(result) => {
     const { frames, gif } = result.captures!; // Blobs
     // frames: [{ challenge: "blink", index: 0, timestamp, width, height, image: Blob }, …]
+    // portrait: { timestamp, width, height, yaw, pitch, image: Blob } | null (most frontal picture)
     if (gif) preview.src = URL.createObjectURL(gif); // revoke it when done
   }}
 />;
@@ -607,6 +612,7 @@ Opt-in. With `captures`, the session takes one picture when each challenge is co
 | `imageType` | `"image/jpeg"` | `"image/jpeg"`, `"image/png"` or `"image/webp"`. |
 | `quality` | `0.9` | 0–1, for JPEG and WebP. |
 | `gif` | `true` | `false` for pictures only, or `{ delayMs: 700, maxWidth: 320, loop: true }`. |
+| `portrait` | `true` | Also keep the most frontal picture of the session, taken while the face was ready (centered, still, at the right distance, well lit). It opens the GIF, and is the one to use for a face match on your server. Checked every 250 ms, replaced only by a picture at least 2° more frontal. |
 
 - `captures` is `null` when the option is off, or when the session was stopped or ended in error. A `failed` session returns the pictures of the challenges completed before the failure.
 - A picture that can't be taken (no video frame yet) is skipped. A GIF that can't be built is reported as a non-fatal `CAPTURE_ERROR`, with `captures` set to `null`; the verdict doesn't change.

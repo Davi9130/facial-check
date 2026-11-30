@@ -2,6 +2,10 @@ import { describe, expect, it, vi } from "vitest";
 import { ChallengeManager } from "../../src/challenges";
 import type { ChallengeManagerEvents, ChallengeManagerOptions, ChallengeType } from "../../src/types/challenge.types";
 import { FRAME_MS, PERFORM, play, rep, seeded } from "./frames";
+import { analysis } from "../detectors/sequences";
+
+/** Head turned 12° to the subject's left: past the rest zone, short of the threshold. */
+const halfTurn = (ts: number) => analysis(ts, { headPose: { yaw: -12 } });
 
 function setup(options: ChallengeManagerOptions = {}) {
   let id = 0;
@@ -138,7 +142,7 @@ describe("ChallengeManager — timeout and attempts", () => {
   });
 
   it("starts every attempt with a fresh detector (a half movement does not carry over)", () => {
-    const { manager, of, feed } = setup({ challenges: ["blink"], timeoutMs: 350, maxAttempts: 2 });
+    const { manager, of, feed } = setup({ challenges: ["blink"], timeoutMs: 350, maxAttempts: 2, graceMs: 0 });
     manager.start({ timestamp: 0 });
     // Eyes close right before the first timeout and reopen in the second attempt.
     let ts = feed([...rep("neutral", 9), ...rep("eyes-closed", 3)], 0);
@@ -148,7 +152,48 @@ describe("ChallengeManager — timeout and attempts", () => {
     expect(ts).toBeGreaterThan(0);
   });
 
-  it("uses per-challenge settings", () => {
+  it("gives a grace period to a movement under way at the timeout", () => {
+    const { manager, of, feed } = setup({ challenges: ["blink"], timeoutMs: 350, maxAttempts: 1 });
+    manager.start({ timestamp: 0 });
+    // Same timing as above: with the default grace period the blink finishes in the first attempt.
+    const ts = feed([...rep("neutral", 9), ...rep("eyes-closed", 3)], 0);
+    expect(of("challengeFailed")).toHaveLength(0);
+    feed(rep("neutral", 3), ts);
+    expect(of("challengeCompleted")).toHaveLength(1);
+    expect(manager.getStatus()).toBe("passed");
+  });
+
+  it("ends the grace period after graceMs, and gives none without movement", () => {
+    const still = setup({ challenges: ["turn-left"], timeoutMs: 300, maxAttempts: 1 });
+    still.manager.start({ timestamp: 0 });
+    still.feed(rep("neutral", 12), 0);
+    expect(still.of("challengeFailed")[0]?.reason).toBe("timeout");
+
+    // Half a turn held forever: progress stays under way, so it fails at timeout + grace.
+    const half = setup({ challenges: ["turn-left"], timeoutMs: 300, maxAttempts: 1, graceMs: 400 });
+    half.manager.start({ timestamp: 0 });
+    const failedAt: number[] = [];
+    half.manager.on("challengeFailed", (e) => failedAt.push(e.challenge.endedAt ?? -1));
+    play((input, t) => half.manager.update(input, t), [...rep("neutral", 4)], 0);
+    let t = 4 * FRAME_MS;
+    for (let i = 0; i < 40 && failedAt.length === 0; i += 1, t += FRAME_MS) {
+      half.manager.update(halfTurn(t), t);
+    }
+    expect(failedAt).toHaveLength(1);
+    expect(failedAt[0]).toBeGreaterThanOrEqual(700);
+  });
+
+  it("reports the time left of the attempt", () => {
+    const { manager, of, feed } = setup({ challenges: ["smile"], timeoutMs: 1000 });
+    manager.start({ timestamp: 0 });
+    feed(rep("neutral", 10), 0);
+    const remaining = of("progress").at(-1)?.remainingMs ?? -1;
+    expect(remaining).toBeGreaterThan(600);
+    expect(remaining).toBeLessThan(1000);
+    expect(() => new ChallengeManager({ graceMs: -1 }).start()).toThrow(RangeError);
+  });
+
+    it("uses per-challenge settings", () => {
     const { manager, of, feed } = setup({
       challenges: ["blink", "smile"],
       timeoutMs: 10_000,

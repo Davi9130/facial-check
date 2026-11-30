@@ -16,6 +16,7 @@ export { ChallengeInstructions, getInstruction } from "./ChallengeInstructions";
 export type { ChallengeFeedback, ChallengeInstructionsProps, Instruction, InstructionInput, InstructionTone } from "./ChallengeInstructions";
 export { LivenessProgress, type LivenessProgressProps } from "./LivenessProgress";
 export { DirectionCue, getTurnScreenSide, type DirectionCueProps, type ScreenSide } from "./DirectionCue";
+export { useVoiceGuide, type VoiceGuideOptions } from "./useVoiceGuide";
 // i18n — texts, locales and provider
 export {
   DEFAULT_LOCALE,

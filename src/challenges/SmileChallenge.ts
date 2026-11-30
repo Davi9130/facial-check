@@ -7,6 +7,6 @@ export class SmileChallenge extends ScalarDetectorChallenge {
   readonly type = "smile" as const;
 
   constructor(options: SmileDetectorOptions = {}) {
-    super(new SmileDetector(options));
+    super(new SmileDetector(options), { more: "smile-bigger", relax: "relax-face" });
   }
 }

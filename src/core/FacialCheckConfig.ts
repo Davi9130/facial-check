@@ -1,6 +1,6 @@
 import { CameraManager } from "../camera/CameraManager";
 import { FaceAnalyzer } from "../analysis/FaceAnalyzer";
-import type { FaceAnalyzerOptions } from "../types/analysis.types";
+import type { FaceAnalyzerOptions, LightingOptions } from "../types/analysis.types";
 import type { ChallengeManagerOptions } from "../types/challenge.types";
 import { FaceApiEngine } from "../engines/FaceApiEngine";
 import type { FaceEngine } from "../engines/FaceEngine";
@@ -33,6 +33,8 @@ export interface ResolvedFacialCheckConfig {
   readonly padTimeoutMs: number | undefined;
   /** `null` when captures are off. */
   readonly captures: ResolvedCaptureOptions | null;
+  /** `null` when the lighting check is off. */
+  readonly lighting: LightingOptions | null;
   readonly now: () => number;
   readonly createSessionId: (() => string) | undefined;
 }
@@ -68,6 +70,7 @@ export function resolveFacialCheckConfig(config: FacialCheckConfig = {}): Resolv
     timeoutMs: config.timeoutMs,
     maxAttempts: config.maxAttempts,
     maxFaceLostMs: config.maxFaceLostMs,
+    graceMs: config.graceMs,
     challengeSettings: config.challengeSettings,
     detectors: config.detectors,
     random: config.random,
@@ -81,6 +84,7 @@ export function resolveFacialCheckConfig(config: FacialCheckConfig = {}): Resolv
     padMaxFrames,
     padTimeoutMs: config.pad?.timeoutMs,
     captures: resolveCaptureOptions(config.captures, invalid),
+    lighting: resolveLighting(config.lighting),
     now: config.now ?? Date.now,
     createSessionId: config.createSessionId,
   };
@@ -126,6 +130,16 @@ export function defaultScheduler(): FrameScheduler {
 
 function isSessionCamera(value: unknown): value is SessionCamera {
   return typeof value === "object" && value !== null && typeof (value as Partial<SessionCamera>).start === "function";
+}
+
+function resolveLighting(lighting: boolean | LightingOptions | undefined): LightingOptions | null {
+  if (lighting === false) return null;
+  const o: LightingOptions = lighting === undefined || lighting === true ? {} : lighting;
+  for (const key of ["intervalMs", "minFaceBrightness", "backlitDifference"] as const) {
+    const value = o[key];
+    if (value !== undefined && !(Number.isFinite(value) && value >= 0)) invalid(`lighting.${key} must be a number >= 0 (got ${value}).`);
+  }
+  return o;
 }
 
 function invalid(message: string): never {

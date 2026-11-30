@@ -3,15 +3,16 @@ import { isCameraError } from "../camera/CameraErrors";
 import type { FaceAnalysis, FaceAnalysisIssue } from "../types/analysis.types";
 import type { ChallengeCompletedEvent, ChallengeFailedEvent } from "../types/challenge.types";
 import type { FacialCheckResult } from "../types/session.types";
-import { ChallengeInstructions, type ChallengeFeedback } from "./ChallengeInstructions";
+import { ChallengeInstructions, getInstruction, type ChallengeFeedback } from "./ChallengeInstructions";
+import { useVoiceGuide, type VoiceGuideOptions } from "./useVoiceGuide";
 import { DirectionCue } from "./DirectionCue";
 import { FaceCamera } from "./FaceCamera";
 import { FaceGuide, type FaceGuideState } from "./FaceGuide";
 import { useFacialCheck, type FacialCheckHookError, type UseFacialCheckOptions, type UseFacialCheckResult } from "./hooks";
 import { LivenessProgress } from "./LivenessProgress";
 import { buttonStyle, cssVar, cx, sx } from "./styles";
-import { ThemeScope, useLivenessTexts, useThemeVars, type FacialCheckConfigValue } from "./FacialCheckProvider";
-import { resolveTexts, type LivenessTexts } from "./texts";
+import { ThemeScope, useFacialCheckConfig, useLivenessTexts, useThemeVars, type FacialCheckConfigValue } from "./FacialCheckProvider";
+import { formatText, resolveLocale, resolveTexts, type LivenessTexts } from "./texts";
 
 /** Screen shown by `FaceLiveness`, exposed as `data-phase` on the root element. */
 export type LivenessPhase = "start" | "loading" | "capture" | "analyzing" | "success" | "failure" | "error";
@@ -33,6 +34,8 @@ export interface FaceLivenessClassNames {
   guide?: string | undefined;
   /** Arrows showing where to turn the head (`turn-left` / `turn-right`). */
   directionCue?: string | undefined;
+  /** Countdown of the last seconds of an attempt. */
+  countdown?: string | undefined;
   instructions?: string | undefined;
   progress?: string | undefined;
   overlay?: string | undefined;
@@ -77,6 +80,14 @@ export interface FaceLivenessProps extends UseFacialCheckOptions, FacialCheckCon
   showDirectionCue?: boolean | undefined;
   /** Vibrate briefly when a challenge is completed (phones that support `navigator.vibrate`). Default: `true`. */
   haptics?: boolean | undefined;
+  /** Show a countdown in the last seconds of an attempt (ms; `0` hides it). Default: `3000`. */
+  countdownMs?: number | undefined;
+  /**
+   * Read the instructions aloud with the browser's speech synthesis
+   * (`true` or settings). Useful for low vision, and on phones where the
+   * screen is hard to read while turning the head. Default: `false`.
+   */
+  voice?: boolean | VoiceGuideOptions | undefined;
   /** Replaces the start screen content (shown before the first session). */
   renderStart?: (state: FaceLivenessRenderState) => ReactNode;
   /** Replaces the success screen content. */
@@ -197,6 +208,8 @@ export function FaceLiveness(props: FaceLivenessProps) {
     feedbackMs = 900,
     showDirectionCue = true,
     haptics = true,
+    countdownMs = 3000,
+    voice,
     renderStart,
     renderSuccess,
     renderFailure,
@@ -206,6 +219,8 @@ export function FaceLiveness(props: FaceLivenessProps) {
     ...options
   } = props;
   const texts = useLivenessTexts({ texts: textsInput, locale, messages });
+  const providerConfig = useFacialCheckConfig();
+  const voiceLang = resolveLocale(locale ?? providerConfig.locale, { ...providerConfig.messages, ...messages });
   const { theme: resolvedTheme, vars: themeVars } = useThemeVars(theme);
   const fullscreen = layout === "fullscreen";
 
@@ -258,6 +273,26 @@ export function FaceLiveness(props: FaceLivenessProps) {
   const challengeProgress =
     state.challenge?.status === "active" ? (state.progressDetails?.challengeProgress ?? state.challenge.progress) : undefined;
   const hint = phase === "capture" && feedback === null ? (state.progressDetails?.hint ?? null) : null;
+  const spoken =
+    phase === "capture"
+      ? getInstruction({ status: state.status, challenge: state.currentChallenge, faceIssues: issues, feedback, hint }, texts).text
+      : phase === "success"
+        ? texts.success
+        : phase === "failure"
+          ? texts.failure
+          : null;
+  useVoiceGuide(spoken, voice, voiceLang === "auto" ? "pt-BR" : voiceLang);
+  const remainingMs = state.status === "running" && feedback === null ? (state.progressDetails?.remainingMs ?? null) : null;
+  const countdown =
+    remainingMs !== null && countdownMs > 0 && remainingMs <= countdownMs ? (
+      <span
+        className={cx("fc-liveness__countdown", classNames.countdown)}
+        aria-hidden="true"
+        style={sx({ fontSize: "0.8125rem", color: cssVar.muted, fontVariantNumeric: "tabular-nums" }, undefined, unstyled)}
+      >
+        {formatText(texts.timeLeft, { seconds: Math.max(1, Math.ceil(remainingMs / 1000)) })}
+      </span>
+    ) : null;
   const cue =
     showDirectionCue && phase === "capture" && state.status === "running" && feedback === null ? (
       <DirectionCue
@@ -349,6 +384,7 @@ export function FaceLiveness(props: FaceLivenessProps) {
             texts={texts}
             unstyled={unstyled}
           />
+          {countdown}
           {showProgress && (
             <LivenessProgress
               className={classNames.progress}

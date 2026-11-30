@@ -7,6 +7,6 @@ export class OpenMouthChallenge extends ScalarDetectorChallenge {
   readonly type = "open-mouth" as const;
 
   constructor(options: MouthDetectorOptions = {}) {
-    super(new MouthDetector(options));
+    super(new MouthDetector(options), { more: "open-wider", relax: "relax-face" });
   }
 }

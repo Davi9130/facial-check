@@ -25,7 +25,11 @@ const DEFAULT_SETTINGS: Readonly<Required<ChallengeSettings>> = {
   timeoutMs: 8000,
   maxAttempts: 2,
   maxFaceLostMs: 1500,
+  graceMs: 2000,
 };
+
+/** Challenge progress from which the movement counts as under way (grace period). */
+const GRACE_FROM_PROGRESS = 0.2;
 
 interface Slot {
   readonly type: ChallengeType;
@@ -36,6 +40,8 @@ interface Slot {
   attempts: number;
   progress: number;
   hint: ChallengeHint | null;
+  /** Timestamp of the last frame or tick of the current attempt. */
+  lastTs: number | null;
   startedAt: number | null;
   attemptStartedAt: number | null;
   endedAt: number | null;
@@ -161,6 +167,7 @@ export class ChallengeManager {
       attempts: 0,
       progress: 0,
       hint: null,
+      lastTs: null,
       startedAt: null,
       attemptStartedAt: null,
       endedAt: null,
@@ -185,6 +192,7 @@ export class ChallengeManager {
     if (!slot) return this.step();
     const ts = timestamp ?? (input && "faceDetected" in input ? input.timestamp : this.now());
 
+    slot.lastTs = ts;
     if (this.checkLimits(slot, ts)) return this.afterFrame();
 
     const step = slot.challenge.update(input, ts);
@@ -210,6 +218,7 @@ export class ChallengeManager {
   /** Checks the timeout / face-lost limits without a frame (e.g. from a timer when frames stop). */
   tick(timestamp: number = this.now()): ChallengeManagerStep {
     const slot = this.active();
+    if (slot) slot.lastTs = timestamp;
     if (slot && this.checkLimits(slot, timestamp)) return this.afterFrame();
     return this.step();
   }
@@ -284,6 +293,10 @@ export class ChallengeManager {
       current: slot ? slot.type : null,
       challengeProgress,
       hint: slot ? slot.hint : null,
+      remainingMs:
+        slot && slot.attemptStartedAt !== null && slot.lastTs !== null
+          ? Math.max(0, slot.settings.timeoutMs - (slot.lastTs - slot.attemptStartedAt))
+          : null,
       percent: total === 0 ? 0 : Math.round(((completed + challengeProgress) / total) * 1000) / 10,
     };
   }
@@ -310,9 +323,14 @@ export class ChallengeManager {
   /** Applies the timeout and face-lost limits. Returns `true` when the attempt failed. */
   private checkLimits(slot: Slot, ts: number): boolean {
     const started = slot.attemptStartedAt ?? ts;
-    if (ts - started >= slot.settings.timeoutMs) {
-      this.failAttempt(slot, "timeout", ts);
-      return true;
+    const elapsed = ts - started;
+    if (elapsed >= slot.settings.timeoutMs) {
+      // Grace period: don't cut off a user in the middle of the movement.
+      const underWay = slot.progress >= GRACE_FROM_PROGRESS;
+      if (!underWay || elapsed >= slot.settings.timeoutMs + slot.settings.graceMs) {
+        this.failAttempt(slot, "timeout", ts);
+        return true;
+      }
     }
     const lastFace = slot.lastFaceAt ?? started;
     if (ts - lastFace > slot.settings.maxFaceLostMs) {
@@ -359,6 +377,7 @@ export class ChallengeManager {
     slot.lastFaceAt = ts;
     slot.progress = 0;
     slot.hint = null;
+    slot.lastTs = ts;
     // Fresh detector state: the movement must be performed within this attempt.
     slot.challenge.reset();
   }
@@ -406,12 +425,14 @@ function resolveSettings(
     timeoutMs: settings.timeoutMs ?? defaults.timeoutMs,
     maxAttempts: settings.maxAttempts ?? defaults.maxAttempts,
     maxFaceLostMs: settings.maxFaceLostMs ?? defaults.maxFaceLostMs,
+    graceMs: settings.graceMs ?? defaults.graceMs,
   };
   if (!(resolved.timeoutMs > 0)) throw new RangeError("ChallengeManager: timeoutMs must be positive.");
   if (!(Number.isInteger(resolved.maxAttempts) && resolved.maxAttempts >= 1)) {
     throw new RangeError("ChallengeManager: maxAttempts must be an integer >= 1.");
   }
   if (!(resolved.maxFaceLostMs > 0)) throw new RangeError("ChallengeManager: maxFaceLostMs must be positive.");
+  if (!(Number.isFinite(resolved.graceMs) && resolved.graceMs >= 0)) throw new RangeError("ChallengeManager: graceMs must be a number >= 0.");
   return resolved;
 }
 

@@ -44,12 +44,20 @@ export interface ChallengeDetectorOptions {
 
 /** What a challenge reports after a frame. */
 /**
- * Live guidance for the user while a challenge runs (head movements only, for now):
+ * Live guidance for the user while a challenge runs.
+ *
+ * Head turns (`turn-left`, `turn-right`):
  * - `look-straight`: the head is not still at the neutral pose, so the movement cannot start yet;
  * - `keep-turning`: the head is moving the right way but is not far enough yet;
  * - `wrong-direction`: the head turned to the other side.
+ *
+ * Face expressions (`open-mouth`, `smile`):
+ * - `relax-face`: the face is not neutral (mouth already open, already smiling), so the movement cannot start yet;
+ * - `open-wider` / `smile-bigger`: the movement started but is not wide enough yet.
+ *
+ * `blink` has no hint: it is too quick to guide.
  */
-export type ChallengeHint = "look-straight" | "keep-turning" | "wrong-direction";
+export type ChallengeHint = "look-straight" | "keep-turning" | "wrong-direction" | "relax-face" | "open-wider" | "smile-bigger";
 
 export interface ChallengeStep {
   /** Progress toward the movement being confirmed, from 0 to 1. */
@@ -97,6 +105,12 @@ export interface ChallengeSettings {
   maxAttempts?: number;
   /** Longest time without a face, in ms, before the attempt fails with `face-lost`. */
   maxFaceLostMs?: number;
+  /**
+   * Extra time, in ms, an attempt gets past `timeoutMs` while the movement is
+   * under way (challenge progress at least 0.2), so a user in the middle of
+   * the gesture is not cut off. `0` disables it.
+   */
+  graceMs?: number;
 }
 
 /** Factory used to build a challenge from the detector options. */
@@ -161,6 +175,8 @@ export interface ChallengeProgress {
   readonly challengeProgress: number;
   /** Live guidance for the active challenge (see `ChallengeHint`), or `null`. */
   readonly hint: ChallengeHint | null;
+  /** Time left in the current attempt before `timeoutMs`, in ms (`0` while in the grace period), or `null`. */
+  readonly remainingMs: number | null;
   /** Overall progress, from 0 to 100. */
   readonly percent: number;
 }

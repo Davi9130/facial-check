@@ -26,11 +26,27 @@ function evidence(event: MovementEvent, direction?: string): ChallengeEvidence {
   };
 }
 
+/** Hints of a single-signal challenge: `more` while the movement is too small, `relax` while it cannot start. */
+export interface ScalarHints {
+  readonly more: ChallengeHint;
+  readonly relax: ChallengeHint;
+}
+
+/** The face must stay non-neutral this long before `relax-face` shows. */
+const RELAX_AFTER_MS = 600;
+/** The movement must stay started-but-too-small this long before `open-wider` / `smile-bigger` shows. */
+const MORE_AFTER_MS = 300;
+
 /** Challenge completed by the first event of a single-signal detector (blink, mouth, smile). */
 export abstract class ScalarDetectorChallenge implements Challenge {
   abstract readonly type: ChallengeType;
+  private notArmedSince: number | null = null;
+  private moreSince: number | null = null;
 
-  protected constructor(private readonly detector: ScalarDetector) {}
+  protected constructor(
+    private readonly detector: ScalarDetector,
+    private readonly hints: ScalarHints | null = null,
+  ) {}
 
   update(input: DetectorInput, timestamp: number): ChallengeStep {
     const r = this.detector.update(input, timestamp);
@@ -39,11 +55,35 @@ export abstract class ScalarDetectorChallenge implements Challenge {
       completed: r.event !== null,
       hasFace: r.hasData,
       evidence: r.event ? evidence(r.event) : null,
+      hint: r.event ? this.clearHint() : this.hint(r, timestamp),
     };
   }
 
   reset(): void {
     this.detector.reset();
+    this.clearHint();
+  }
+
+  private hint(r: DetectorResult, ts: number): ChallengeHint | null {
+    if (!this.hints || !r.hasData) return this.clearHint();
+    if (r.phase === "idle" || r.phase === "cooldown") {
+      this.moreSince = null;
+      this.notArmedSince ??= ts;
+      return ts - this.notArmedSince >= RELAX_AFTER_MS ? this.hints.relax : null;
+    }
+    this.notArmedSince = null;
+    if (r.progress >= KEEP_TURNING_FROM) {
+      this.moreSince ??= ts;
+      return ts - this.moreSince >= MORE_AFTER_MS ? this.hints.more : null;
+    }
+    this.moreSince = null;
+    return null;
+  }
+
+  private clearHint(): null {
+    this.notArmedSince = null;
+    this.moreSince = null;
+    return null;
   }
 }
 

@@ -46,7 +46,7 @@ describe("hints in the instructions", () => {
 
   it("every built-in locale has every hint", () => {
     for (const locale of [ptBR, en, es]) {
-      expect(Object.keys(locale.hints).sort()).toEqual(["keep-turning", "look-straight", "wrong-direction"]);
+      expect(Object.keys(locale.hints).sort()).toEqual(["keep-turning", "look-straight", "open-wider", "relax-face", "smile-bigger", "wrong-direction"]);
     }
   });
 

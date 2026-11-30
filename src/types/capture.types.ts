@@ -34,6 +34,24 @@ export interface FacialCheckCaptureOptions {
   quality?: number;
   /** Build an animated GIF from the pictures (`true` or settings), or not (`false`). Default: `true`. */
   gif?: boolean | FacialCheckGifOptions;
+  /**
+   * Also keep the most frontal picture of the session, taken while the face
+   * was ready (centered, still, at the right distance, well lit). It opens
+   * the GIF. Default: `true`.
+   */
+  portrait?: boolean;
+}
+
+/** Most frontal picture of the session (`FacialCheckCaptures.portrait`). */
+export interface PortraitCapture {
+  /** Epoch ms when the picture was taken. */
+  readonly timestamp: number;
+  readonly width: number;
+  readonly height: number;
+  readonly image: Blob;
+  /** Head pose when it was taken (degrees). */
+  readonly yaw: number;
+  readonly pitch: number;
 }
 
 /** Picture taken when a challenge was completed. */
@@ -52,6 +70,8 @@ export interface ChallengeCapture {
 export interface FacialCheckCaptures {
   /** One picture per completed challenge, in completion order. */
   readonly frames: readonly ChallengeCapture[];
-  /** Animated GIF of `frames` (`image/gif`), or `null` when disabled, with no frame or when encoding failed. */
+  /** Most frontal picture of the session, or `null` (disabled, or the face was never ready and frontal). */
+  readonly portrait: PortraitCapture | null;
+  /** Animated GIF of `portrait` then `frames` (`image/gif`), or `null` when disabled, with no frame or when encoding failed. */
   readonly gif: Blob | null;
 }

@@ -24,7 +24,36 @@ export type FaceAnalysisIssue =
   | "too-close"
   | "too-far"
   | "partially-visible"
-  | "unstable";
+  | "unstable"
+  /** The face is too dark (see `FaceAnalysis.lighting`). Added by `FacialCheck` sessions when `lighting` is on. */
+  | "too-dark"
+  /** Strong light behind the user makes the face dark. Added by `FacialCheck` sessions when `lighting` is on. */
+  | "backlit";
+
+/** Lighting problems, a subset of `FaceAnalysisIssue`. */
+export type LightingIssue = Extract<FaceAnalysisIssue, "too-dark" | "backlit">;
+
+/** Brightness of the face and the background, sampled from small downscaled frames. */
+export interface LightingAnalysis {
+  /** When the frame was sampled. */
+  readonly timestamp: number;
+  /** Mean luminance of the face box, 0 (black) to 255 (white). */
+  readonly faceBrightness: number;
+  /** Mean luminance outside the face box, or `null` without a face. */
+  readonly backgroundBrightness: number | null;
+  /** Current lighting problem (confirmed on two samples in a row), or `null`. */
+  readonly issue: LightingIssue | null;
+}
+
+/** `FacialCheckConfig.lighting` settings. */
+export interface LightingOptions {
+  /** How often the video is sampled, in ms. Default: `400`. */
+  intervalMs?: number;
+  /** Face brightness (0–255) below which the face is `too-dark`. Default: `60`. */
+  minFaceBrightness?: number;
+  /** Background minus face brightness at or above which the face is `backlit`. Default: `60`. */
+  backlitDifference?: number;
+}
 
 export interface FacePositionAnalysis {
   /** Center of the face box, normalized to the frame. */
@@ -122,6 +151,8 @@ export interface FaceAnalysis {
   readonly stability: FaceStabilityAnalysis;
   /** Everything that currently keeps the face from being ready, in a stable order. */
   readonly issues: readonly FaceAnalysisIssue[];
+  /** Lighting of the face, when a `FacialCheck` session samples it (`lighting` option). */
+  readonly lighting?: LightingAnalysis | null;
   /** `true` when `issues` is empty: one centered, fully visible face at the right distance, holding still. */
   readonly ready: boolean;
 }

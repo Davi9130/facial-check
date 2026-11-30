@@ -93,3 +93,17 @@ describe("Head movement challenges — hints", () => {
     expect(done?.hint).toBeNull();
   });
 });
+
+describe("Expression challenges — hints", () => {
+  it("open-wider while the mouth opens but not enough, relax-face when it starts open", async () => {
+    const { OpenMouthChallenge } = await import("../../src/challenges/OpenMouthChallenge");
+    const mouth = (openness: number, ts: number) => analysis(ts, { mouth: { openness, mar: null, openSource: "blendshapes" } });
+    const c1 = new OpenMouthChallenge();
+    const opening = feed([...repeat(0.02, 6), ...repeat(0.28, 15)], mouth, (input, ts) => c1.update(input, ts));
+    expect(opening.some((s) => s.completed)).toBe(false);
+    expect(opening.at(-1)?.hint).toBe("open-wider");
+    const c2 = new OpenMouthChallenge();
+    const alreadyOpen = feed(repeat(0.9, 30), mouth, (input, ts) => c2.update(input, ts));
+    expect(alreadyOpen.at(-1)?.hint).toBe("relax-face");
+  });
+});

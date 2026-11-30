@@ -1,9 +1,11 @@
-import { buildCaptures, fitWidth, type PendingCapture } from "../capture/captures";
+import { LightingSampler } from "../analysis/LightingAnalyzer";
+import { buildCaptures, fitWidth, type PendingCapture, type PendingPortrait } from "../capture/captures";
 import type { ChallengeManager } from "../challenges/ChallengeManager";
 import type { FaceEngine } from "../engines/FaceEngine";
 import type { PadAnalysis } from "../pad/PadResult";
 import type { PadFrame } from "../pad/PadProvider";
 import type { FaceDetectionResult } from "../types/face.types";
+import type { FaceAnalysis } from "../types/analysis.types";
 import type { FacialCheckCaptures } from "../types/capture.types";
 import type { ChallengeSessionResult, ChallengeState } from "../types/challenge.types";
 import type {
@@ -38,6 +40,10 @@ export interface FacialSessionDeps {
 
 const LOOPING: ReadonlySet<FacialSessionStatus> = new Set(["waiting-face", "running"]);
 const ENDED: ReadonlySet<FacialSessionStatus> = new Set(["completed", "failed", "stopped", "error"]);
+/** How often a better portrait is looked for, in ms. */
+const PORTRAIT_INTERVAL_MS = 250;
+/** A new portrait must be at least this much more frontal (degrees) to replace the current one. */
+const PORTRAIT_MIN_GAIN_DEG = 2;
 /** Timing slack of the frame-rate limit, in ms. */
 const FRAME_JITTER_MS = 2;
 
@@ -84,9 +90,12 @@ export class FacialSession {
   private padFrames: PadFrame[] = [];
   private padAbort: AbortController | null = null;
   private pendingCaptures: PendingCapture[] = [];
+  private portrait: PendingPortrait | null = null;
+  private portraitCheckedAt = Number.NEGATIVE_INFINITY;
   private captureResult: FacialCheckCaptures | null = null;
   /** Challenges ended; the loop is over while the PAD and captures are prepared. */
   private finishing = false;
+  private readonly lighting: LightingSampler | null;
 
   constructor(deps: FacialSessionDeps) {
     this.deps = deps;
@@ -95,6 +104,7 @@ export class FacialSession {
     this.blinkFrameIntervalMs = 1000 / deps.config.blinkMaxFps;
     this.id = deps.id ?? deps.config.createSessionId?.() ?? defaultSessionId();
     this.finished = new Promise((resolve) => (this.resolveFinished = resolve));
+    this.lighting = deps.config.lighting ? new LightingSampler(deps.config.lighting) : null;
   }
 
   on<K extends keyof FacialCheckEvents>(event: K, listener: Listener<FacialCheckEvents[K]>): () => void {
@@ -229,7 +239,7 @@ export class FacialSession {
       return;
     }
 
-    const analysis = analyzer.analyze(faces, ts);
+    const analysis = this.withLighting(analyzer.analyze(faces, ts), faces, ts);
     this.events.emit("frame", analysis);
     if (analysis.faceDetected !== this.faceVisible) {
       this.faceVisible = analysis.faceDetected;
@@ -243,6 +253,7 @@ export class FacialSession {
       });
     }
     if (!this.isLooping()) return; // a listener stopped the session.
+    this.considerPortrait(analysis, ts);
 
     if (this.status === "waiting-face") {
       if (!analysis.faceDetected) return;
@@ -251,6 +262,17 @@ export class FacialSession {
       challenges.start({ sessionId: this.id, timestamp: ts });
     }
     challenges.update(analysis, ts);
+  }
+
+  /** Adds the lighting check (sampled every few hundred ms) to the frame analysis. */
+  private withLighting(analysis: FaceAnalysis, faces: readonly FaceDetectionResult[], ts: number): FaceAnalysis {
+    if (!this.lighting) return analysis;
+    let face: FaceDetectionResult | null = null;
+    for (const f of faces) if (!face || f.score > face.score) face = f;
+    const lighting = this.lighting.sample(this.deps.video, face?.box ?? null, ts);
+    if (!lighting) return analysis;
+    if (!analysis.faceDetected || lighting.issue === null) return { ...analysis, lighting };
+    return { ...analysis, lighting, issues: [...analysis.issues, lighting.issue], ready: false };
   }
 
   // ------------------------------------------------------------------ challenges / PAD
@@ -291,6 +313,30 @@ export class FacialSession {
       this.pendingCaptures.push({ challenge: challenge.type, index: challenge.index, timestamp: this.now(), canvas });
     } catch {
       // No frame available (e.g. video not ready): this challenge has no picture.
+    }
+  }
+
+  /**
+   * Keeps the most frontal picture taken while the face is ready. Checked at
+   * most every `PORTRAIT_INTERVAL_MS`, and only replaced by a clearly more
+   * frontal one, so it costs a few canvas draws per session.
+   */
+  private considerPortrait(analysis: FaceAnalysis, ts: number): void {
+    const options = this.deps.config.captures;
+    const pose = analysis.headPose;
+    if (!options?.portrait || !analysis.ready || !pose?.frontal) return;
+    if (ts - this.portraitCheckedAt < PORTRAIT_INTERVAL_MS) return;
+    this.portraitCheckedAt = ts;
+    const offset = Math.abs(pose.yaw) + 0.5 * Math.abs(pose.pitch);
+    const current = this.portrait ? Math.abs(this.portrait.yaw) + 0.5 * Math.abs(this.portrait.pitch) : Infinity;
+    if (offset > current - PORTRAIT_MIN_GAIN_DEG) return;
+    const { videoWidth, videoHeight } = this.deps.video;
+    const size = videoWidth > 0 && videoHeight > 0 ? fitWidth(videoWidth, videoHeight, options.maxWidth) : {};
+    try {
+      const canvas = this.deps.camera.captureFrame({ ...size, mirror: options.mirror });
+      this.portrait = { timestamp: this.now(), canvas, yaw: pose.yaw, pitch: pose.pitch };
+    } catch {
+      // No frame available: try again on a later frame.
     }
   }
 
@@ -339,10 +385,12 @@ export class FacialSession {
   private async buildCaptures(): Promise<void> {
     const options = this.deps.config.captures;
     const pending = this.pendingCaptures;
+    const portrait = this.portrait;
     this.pendingCaptures = [];
+    this.portrait = null;
     if (!options) return;
     try {
-      const captures = await buildCaptures(pending, options);
+      const captures = await buildCaptures(pending, options, portrait);
       if (!this.isEnded) this.captureResult = captures;
     } catch (error) {
       if (!this.isEnded) {
@@ -369,6 +417,7 @@ export class FacialSession {
     this.padAbort = null;
     this.padFrames = [];
     this.pendingCaptures = [];
+    this.portrait = null;
     for (const off of this.unsubscribe) off();
     this.unsubscribe = [];
     if (this.deps.challenges.getStatus() === "running") {

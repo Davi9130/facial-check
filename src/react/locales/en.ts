@@ -16,6 +16,7 @@ export const en: LivenessTexts = {
   challengeDone: "Well done!",
   challengeRetry: "We didn't detect the movement. Let's try again.",
   step: "Step {current} of {total}",
+  timeLeft: "{seconds} s left",
   progressLabel: "Verification progress",
   cameraLabel: "Camera preview",
   permissionDenied: "Allow camera access in your browser settings to continue.",
@@ -38,10 +39,15 @@ export const en: LivenessTexts = {
     "too-far": "Move your face closer to the camera",
     "partially-visible": "Keep your whole face visible",
     unstable: "Hold your face still",
+    "too-dark": "Find a brighter place",
+    backlit: "Avoid strong light behind you",
   },
   hints: {
     "look-straight": "Look straight ahead to start",
     "keep-turning": "Keep turning…",
     "wrong-direction": "The other way",
+    "relax-face": "Relax your face to start",
+    "open-wider": "Open your mouth wider",
+    "smile-bigger": "Smile bigger",
   },
 };

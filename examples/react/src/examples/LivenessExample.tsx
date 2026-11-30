@@ -4,6 +4,7 @@ import { FaceLiveness, type FaceLivenessLayout } from "facial-check/react";
 import { ExampleLogo } from "../brand/ExampleLogo";
 import type { ExampleProps } from "../App";
 import { engineOptions } from "../engine";
+import { DebugPanel, useDebugFeed } from "./DebugPanel";
 import { ResultView } from "./ResultView";
 
 /** Complete flow with the ready-made component. */
@@ -14,6 +15,9 @@ export function LivenessExample({ engine }: ExampleProps) {
   const [layout, setLayout] = useState<FaceLivenessLayout>("card");
   const [showLogo, setShowLogo] = useState(true);
   const [logoPosition, setLogoPosition] = useState<"bottom" | "top">("bottom");
+  const [debug, setDebug] = useState(false);
+  const [voice, setVoice] = useState(false);
+  const feed = useDebugFeed();
 
   return (
     <div className="split">
@@ -32,6 +36,9 @@ export function LivenessExample({ engine }: ExampleProps) {
         randomChallenges
         // One picture per completed challenge + a GIF, returned in result.captures.
         captures={{ gif: { delayMs: 700 } }}
+        voice={voice}
+        onFrame={debug ? feed.onFrame : undefined}
+        onProgress={debug ? feed.onProgress : undefined}
         onSuccess={(r) => {
           setError(null);
           setResult(r);
@@ -65,6 +72,22 @@ export function LivenessExample({ engine }: ExampleProps) {
           </label>
         </div>
         <p className="muted">O tema é escolhido no topo da página (FacialCheckProvider).</p>
+        <label className="field field--inline">
+          <input
+            type="checkbox"
+            checked={debug}
+            onChange={(e) => {
+              feed.reset();
+              setDebug(e.target.checked);
+            }}
+          />
+          Modo debug (valores ao vivo)
+        </label>
+        <label className="field field--inline">
+          <input type="checkbox" checked={voice} onChange={(e) => setVoice(e.target.checked)} />
+          Ler instruções em voz alta
+        </label>
+        {debug && <DebugPanel snapshot={feed.snapshot} />}
         <h2>Callbacks</h2>
         {error && <p role="alert" className="error">onError → {error}</p>}
         {warning && <p className="muted">onWarning → {warning} (não suportado por esta engine)</p>}

@@ -29,6 +29,7 @@ import type { MediaPipeEngineOptions } from "../engines/MediaPipeEngine";
 import type { FaceDetectionResult } from "./face.types";
 import type { CaptureFrameOptions } from "./camera.types";
 import type { FacialCheckCaptureOptions, FacialCheckCaptures } from "./capture.types";
+import type { LightingOptions } from "./analysis.types";
 
 /** Built-in engines selectable by name. */
 export type FacialCheckEngineName = "face-api" | "mediapipe";
@@ -259,6 +260,14 @@ export interface FacialCheckConfig extends ChallengeSettings {
    * `false` (nothing is captured). Pictures are biometric data: get consent.
    */
   captures?: boolean | FacialCheckCaptureOptions;
+
+  /**
+   * Check the lighting of the face: a few times per second the video is drawn
+   * into a tiny canvas (64 px wide, never kept) to tell when the face is
+   * `too-dark` or `backlit`. Reported in `FaceAnalysis.lighting` and
+   * `issues`. Default: `true`.
+   */
+  lighting?: boolean | LightingOptions;
 
   /** Upper bound of processed frames per second. Default: `15`. */
   maxFps?: number;

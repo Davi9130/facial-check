@@ -311,3 +311,101 @@ pre {
   grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
   gap: 6px;
 }
+
+.field--inline {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.debug {
+  margin: 0.5rem 0 1rem;
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.debug dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.2rem 0.75rem;
+  margin: 0.75rem 0 0;
+}
+
+.debug dt {
+  color: var(--muted);
+}
+
+.debug dd {
+  margin: 0;
+}
+
+.tag {
+  display: inline-block;
+  padding: 0 0.4rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  background: color-mix(in srgb, #2563eb 18%, transparent);
+}
+
+.tag--muted {
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+
+.tag--warn {
+  background: color-mix(in srgb, #d97706 25%, transparent);
+}
+
+.yawbar {
+  position: relative;
+  height: 2.25rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.yawbar__rest {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: color-mix(in srgb, #16a34a 18%, transparent);
+}
+
+.yawbar__mark {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: #2563eb;
+}
+
+.yawbar__dot {
+  position: absolute;
+  top: 50%;
+  width: 12px;
+  height: 12px;
+  margin: -6px 0 0 -6px;
+  border-radius: 50%;
+  background: currentColor;
+  transition: left 80ms linear;
+}
+
+.yawbar__dot--on {
+  background: #16a34a;
+}
+
+.yawbar__label {
+  position: absolute;
+  bottom: 1px;
+  font-size: 0.625rem;
+  color: var(--muted);
+}
+
+.yawbar__label--left {
+  left: 4px;
+}
+
+.yawbar__label--right {
+  right: 4px;
+}
