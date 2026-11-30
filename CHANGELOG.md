@@ -6,29 +6,57 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-### Changed
+## [0.3.0] - 2026-11-30
 
-- **Head turns are easier and fairer.** `HeadPoseDetector` measures angles from the user's own neutral pose (new `baseline: "adaptive"` default, bounded by `maxBaselineOffset`, 12°), and arms a movement only while the head is still at rest. Yaw thresholds are now `enter: 16`, `exit: 8` (were `20` / `10`). Measured with `npm run bench`: with the camera 12° off to the side, turns went from 0% to 96–100% detected on the first try; a short 20° turn at 15 fps from 14% to 70%; noisy face-api.js landmarks at 10 fps from 77% to 97%; coming back from a turn to the other side gives 0 false turns. `baseline: "absolute"` restores the previous behaviour.
-- `<FaceLiveness>`: the progress ring around the oval now follows the movement live (it stayed at 0 until the challenge ended).
+Easier head turns with live guidance, a lighting check, more time for a movement under way, and optional captures (pictures, portrait, GIF and video) with configurable quality.
+
+### Breaking
+
+Defaults changed, and public types gained required members. While in `0.x`, these come in a minor release.
+
+- **Head turns are measured from the user's own neutral pose.** `HeadPoseDetector` defaults to `baseline: "adaptive"` (bounded by `maxBaselineOffset`, 12°), arms a movement only while the head is still at rest, and uses yaw thresholds `enter: 16`, `exit: 8` (were `20` / `10`). Turns count sooner and with the camera off to the side. `baseline: "absolute"` with `yaw: { enter: 20, exit: 10 }` brings back the previous angles; the head still has to be still at rest to arm a movement, in both modes.
+- **Lighting check on by default** (`lighting`). Sessions add the new face issues `too-dark` and `backlit` to `FaceAnalysis.issues`, which also makes `ready` `false` while they last. `lighting: false` turns it off.
+- **Grace period on by default** (`graceMs: 2000`). An attempt whose movement is under way at `timeoutMs` now gets up to 2 s more before it fails with `timeout`. `graceMs: 0` restores the previous timing.
+- **`<FaceLiveness haptics>` on by default**: a short vibration on phones when a challenge is completed. `haptics={false}` turns it off.
+- `FaceAnalysisIssue` has two more members (`too-dark`, `backlit`). Exhaustive `Record<FaceAnalysisIssue, …>` maps need them.
+- `LivenessTexts` has new required keys: `hints`, `timeLeft`, and `issues["too-dark"]` / `issues.backlit`. A complete custom `LivenessTexts` object needs them. Partial `texts`, `messages` and `registerLocale()` inputs fall back to pt-BR and need no change.
+- `ChallengeProgress` has new fields `hint` and `remainingMs`. `FacialCheckResult` has a new field `captures`. Code that builds these objects by hand (mocks, tests) needs them.
+- `SessionCamera.captureFrame()` now receives optional `CaptureFrameOptions`. Custom cameras that ignore the argument keep working.
 
 ### Added
 
-- Live hints for head turns: `ChallengeHint` (`look-straight`, `keep-turning`, `wrong-direction`) in `ChallengeStep.hint` and `ChallengeProgress.hint`, shown by `<FaceLiveness>` and `getInstruction({ hint })`, with `texts.hints` in the three locales.
-- `DirectionCue` component and `getTurnScreenSide()`: animated arrows at the side the head should turn to, following the preview mirroring. `<FaceLiveness>` shows them (`showDirectionCue`, `classNames.directionCue`).
-- `<FaceLiveness haptics>` (default `true`): short vibration when a challenge is completed.
-- Hints for `open-mouth` and `smile`: `relax-face`, `open-wider`, `smile-bigger`.
-- Lighting check (`lighting` option, on by default): new face issues `too-dark` and `backlit`, `FaceAnalysis.lighting` (`LightingAnalysis`), `LightingAnalyzer`, `LightingSampler` and `measureBrightness()`. `getInstruction()` returns it as `notice` while a challenge runs, shown under the instruction.
-- `graceMs` (default `2000`): extra time past `timeoutMs` while the movement is under way. `ChallengeProgress.remainingMs`. `<FaceLiveness countdownMs>` (default `3000`) shows the last seconds (`texts.timeLeft`).
-- `captures.portrait` (default `true`): the most frontal picture taken while the face was ready, in `result.captures.portrait` (`PortraitCapture`), and first frame of the GIF.
-- `captures.video`: optional recording of the challenges with `MediaRecorder` (no audio, in memory only), in `result.captures.video` (`VideoCapture`). Settings: `quality`, `videoBitsPerSecond`, `mimeType` (with fallback to a supported type), `maxDurationMs`. `isVideoRecordingSupported()`, `pickVideoMimeType()`.
-- Capture quality presets (`CaptureQuality`: `low`, `medium`, `high`, values in `CAPTURE_QUALITY_PRESETS`) for pictures (`captures.quality`), the GIF (`captures.gif.quality`) and the video (`captures.video.quality`). `captures.gif.colors` and `encodeGif({ colors })` set the GIF palette size (2–256).
-- `<FaceLiveness voice>` and `useVoiceGuide()`: instructions read aloud with the Web Speech API (off by default).
-- React example: "Modo debug" in the Liveness tab, with live yaw, learned baseline, stillness, hint, mouth / smile / eye values, lighting and FPS, to calibrate thresholds on real faces.
-- `HeadPoseDetectorResult`: `baseline`, `relative` and `still`. `TemporalTrigger.getPhase()`.
+**Guidance during the challenges**
 
-- `captures` option (off by default): one picture per completed challenge and an animated GIF built from them, returned as Blobs in `result.captures` (`FacialCheckCaptures`). New non-fatal error code `CAPTURE_ERROR`.
-- `encodeGif()`: dependency-free animated GIF encoder.
-- `FacialCheckResult.captures` (`null` unless `captures` is enabled). `SessionCamera.captureFrame` now receives optional `CaptureFrameOptions`.
+- Live hints: `ChallengeHint` in `ChallengeStep.hint` and `ChallengeProgress.hint`. Head turns: `look-straight`, `keep-turning`, `wrong-direction`. `open-mouth` / `smile`: `relax-face`, `open-wider`, `smile-bigger`. `<FaceLiveness>` shows them, and `getInstruction({ hint })` returns them (`texts.hints`, in the three locales).
+- `DirectionCue` component and `getTurnScreenSide()`: animated arrows at the side the head should turn to, following the preview mirroring. `<FaceLiveness>` shows them (`showDirectionCue`, `classNames.directionCue`).
+- `ChallengeProgress.remainingMs`. `<FaceLiveness countdownMs>` (default `3000`) shows the last seconds of an attempt (`texts.timeLeft`, `classNames.countdown`).
+- `<FaceLiveness voice>` and `useVoiceGuide()`: instructions read aloud with the Web Speech API (off by default).
+
+**Lighting**
+
+- `lighting` option: `FaceAnalysis.lighting` (`LightingAnalysis`), `LightingAnalyzer`, `LightingSampler` and `measureBrightness()`. The video is sampled into a 64 px canvas a few times per second and never kept. `getInstruction()` returns lighting problems as `notice` while a challenge runs, shown under the instruction.
+
+**Captures** (`captures` option, off by default)
+
+- One picture per completed challenge and an animated GIF built from them, returned as Blobs in `result.captures` (`FacialCheckCaptures`). New non-fatal error code `CAPTURE_ERROR`.
+- `captures.portrait` (default `true`): the most frontal picture taken while the face was ready (`PortraitCapture`). It opens the GIF.
+- `captures.video`: optional recording of the challenges with `MediaRecorder`, without audio and in memory only (`VideoCapture`). Settings: `quality`, `videoBitsPerSecond`, `mimeType` (falls back to a supported type), `maxDurationMs`. Helpers: `isVideoRecordingSupported()`, `pickVideoMimeType()`, `VIDEO_MIME_CANDIDATES`.
+- Quality presets (`CaptureQuality`: `low`, `medium`, `high`; values in `CAPTURE_QUALITY_PRESETS`) for pictures (`captures.quality`), the GIF (`captures.gif.quality`) and the video (`captures.video.quality`). Explicit settings win over the preset. `captures.gif.colors` sets the GIF palette size (2–256).
+- `encodeGif()`: dependency-free animated GIF encoder, with `colors`, `delayMs` and `loop`.
+
+**Detectors**
+
+- `HeadPoseDetector` options `baseline` and `maxBaselineOffset`. `HeadPoseDetectorResult.baseline`, `relative` and `still`. `TemporalTrigger.getPhase()`.
+- `bench/gestures.bench.ts`: head-turn scenarios (short turn, camera off to the side, noisy landmarks) and a false-turn check when coming back from the other side.
+
+**Example app**
+
+- Liveness tab: "Modo debug" with live yaw, learned baseline, stillness, hint, mouth / smile / eye values, lighting and FPS, to calibrate thresholds on real faces. Capture quality selectors, video recording, portrait, GIF and video previews with download links, and a voice toggle.
+
+### Fixed
+
+- `<FaceLiveness>`: the progress ring around the oval now follows the movement live. It stayed at 0 until the challenge ended.
+- CI: `@types/node` is now a direct dev dependency. It was only an optional peer of Vitest, so `npm ci` could skip it and `tsc` failed on `node:fs` in the tests.
 
 ## [0.2.0] - 2026-11-29
 
@@ -143,6 +171,7 @@ First release (tagged in the repository; not published to npm).
 - `examples/react` is a Vite + React demo with six examples: basic detection, face capture, challenges, full liveness, headless, and PAD integration.
 - The README covers installation, requirements, configuration, model loading, the programmatic, React and headless APIs, challenges, events, PAD, errors, limitations, security and privacy (LGPD, biometric data, image retention), and the licenses of models and dependencies.
 
-[Unreleased]: https://github.com/Davi9130/facial-check/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/Davi9130/facial-check/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/Davi9130/facial-check/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/Davi9130/facial-check/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/Davi9130/facial-check/releases/tag/v0.1.0
