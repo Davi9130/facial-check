@@ -2,11 +2,15 @@
 
 SDK for camera capture, face detection, facial analysis and Face Liveness flows in the browser. It has a framework-agnostic core and React bindings. Everything runs locally: frames never leave the device unless you plug in a provider that sends them.
 
+**Live demo: [davi9130.github.io/facial-check](https://davi9130.github.io/facial-check/)** (camera required; use the MediaPipe engine for every challenge).
+
 - **Camera**: front-camera capture with standard errors and guaranteed release of the tracks.
 - **Two face engines**: [face-api.js 0.22.2](https://github.com/justadudewhohacks/face-api.js) (default) and [MediaPipe Face Landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker) (blendshapes and head pose), behind one `FaceEngine` contract.
 - **Facial analysis**: face presence, position, distance, stability, eyes (EAR), mouth (MAR) and head pose.
 - **Movement detectors**: blink, open mouth, smile, head turn (plus look up/down and tilt as standalone `HeadPoseDetector` movements). They are temporal, confidence-scored, and you can use each one on its own.
-- **Liveness challenges**: random sequence per session, with timeouts, retries and progress.
+- **Liveness challenges**: random sequence per session, with timeouts, retries, a grace period for a movement under way, and progress.
+- **Live guidance**: hints while the user moves ("keep turning", "the other way", "open your mouth wider"), turn arrows, a countdown, a lighting check (too dark, backlit) and optional spoken instructions.
+- **Captures (opt-in)**: one picture per challenge, the most frontal portrait, an animated GIF and a video of the challenges, each with a quality preset (`low` / `medium` / `high`) or exact settings.
 - **Sessions and events**: one programmatic API (`FacialCheck`) with typed events.
 - **PAD interface**: plug in any Presentation Attack Detection provider. Its verdict is kept apart from the challenges.
 - **React**: a ready-made `<FaceLiveness>` flow, building-block components and headless hooks.
@@ -657,14 +661,14 @@ A `PAD_ERROR` keeps the challenge verdict and sets `pad` to `null`. In React, `i
 
 ## Examples
 
-[`examples/react`](https://github.com/Davi9130/facial-check/tree/main/examples/react) is a Vite + React demo that uses only the public entry points. It has six examples, and each one works with both engines:
+[`examples/react`](https://github.com/Davi9130/facial-check/tree/main/examples/react) is a Vite + React demo that uses only the public entry points. **Try it online at [davi9130.github.io/facial-check](https://davi9130.github.io/facial-check/)**, built from `main`. It has six examples, and each one works with both engines:
 
 | Example | APIs |
 | --- | --- |
 | Basic detection (box and per-frame metrics) | `useFaceCamera`, `useFaceDetection`, `FaceCamera` |
 | Face capture (photo only when the face is ready) | `useFaceCamera().captureFrame`, `useFaceDetection`, `FaceGuide` |
 | Challenges | `useLivenessChallenges`, `useFaceDetection`, `LivenessProgress` |
-| Full liveness (layout toggle card / fullscreen, example logo) | `FaceLiveness` (`layout`, `logo`, `logoPosition`) |
+| Full liveness: layout card / fullscreen, logo, capture quality (pictures, GIF, video), voice, and a debug mode with live yaw, baseline, hints, lighting and FPS | `FaceLiveness` (`layout`, `logo`, `captures`, `voice`) |
 | Headless | `useFacialCheck` |
 | PAD integration (fake provider) | `PresentationAttackDetector`, `PadProvider`, `padDetector` |
 
@@ -677,6 +681,8 @@ npm run dev                       # http://localhost:5173
 ```
 
 The header has an "Idioma do SDK" selector (pt-BR, en, es, auto) and a "Tema do SDK" selector (default, `darkTheme`, and a custom `createTheme`) applied to every example through a `FacialCheckProvider`.
+
+**Online demo.** The [`Demo (GitHub Pages)`](https://github.com/Davi9130/facial-check/blob/main/.github/workflows/pages.yml) workflow builds the SDK and the demo on every push to `main` (or by hand, from the Actions tab), fetches the models with `npm run setup`, and publishes `examples/react/dist` to GitHub Pages under `/<repo>/` (`BASE_PATH`). One-time setup: **Settings → Pages → Source: GitHub Actions**. The site is public, served over HTTPS (so the camera works on phones), and processes everything in the visitor's browser.
 
 ## Limitations
 

@@ -1,17 +1,25 @@
 # facial-check — exemplos React
 
-App de demonstração (Vite + React) do pacote `facial-check`. Importa o pacote apenas pelos entry points públicos (`facial-check` e `facial-check/react`), do mesmo jeito que um app consumidor. O pacote é instalado a partir da raiz do repositório (`"facial-check": "file:../.."`) e usa o build em `dist/`.
+App de demonstração (Vite + React) do pacote `facial-check`. Importa o pacote apenas pelos entry points públicos (`facial-check`, `facial-check/react` e `facial-check/detectors`), do mesmo jeito que um app consumidor. O pacote é instalado a partir da raiz do repositório (`"facial-check": "file:../.."`) e usa o build em `dist/`.
+
+**Versão online: [davi9130.github.io/facial-check](https://davi9130.github.io/facial-check/)**, gerada a partir da `main` (veja [Publicar no GitHub Pages](#publicar-no-github-pages)).
 
 | Aba (rota) | O que mostra | APIs usadas |
 | --- | --- | --- |
 | Detecção (`#/deteccao`) | Câmera, caixa do rosto e métricas de cada frame (olhos, boca, pose, estabilidade) | `useFaceCamera`, `useFaceDetection`, `FaceCamera` |
 | Captura (`#/captura`) | Foto do rosto, liberada só quando ele está centralizado, na distância certa e parado | `useFaceCamera().captureFrame`, `useFaceDetection`, `FaceGuide`, `getInstruction` |
 | Desafios (`#/desafios`) | 3 desafios aleatórios, alimentados pelos frames da detecção | `useLivenessChallenges`, `useFaceDetection`, `LivenessProgress` |
-| Liveness (`#/liveness`) | Fluxo completo pronto para uso, com callbacks | `FaceLiveness` |
+| Liveness (`#/liveness`) | Fluxo completo pronto para uso, com callbacks, capturas (fotos, foto de frente, GIF e vídeo, com qualidade escolhida na tela), voz e modo debug | `FaceLiveness` (`captures`, `voice`, `onFrame`, `onProgress`), `HeadPoseDetector` |
 | Headless (`#/headless`) | Interface própria sobre o hook do fluxo completo | `useFacialCheck` |
 | PAD (`#/pad`) | Etapa de PAD depois dos desafios, com um provider fake que devolve o status escolhido na tela | `PresentationAttackDetector`, `PadProvider`, `FaceLiveness` (`padDetector`) |
 
-O seletor **Engine**, no topo, troca entre `face-api.js` (padrão) e MediaPipe em todas as abas.
+O seletor **Engine**, no topo, troca entre `face-api.js` (padrão) e MediaPipe em todas as abas. Use o **MediaPipe** para ter todos os desafios: com o face-api.js, o `blink` é pulado (os landmarks dele não acompanham as pálpebras).
+
+### Aba Liveness
+
+- **Capturas.** Seletores de qualidade (baixa, média, alta) para as fotos, o GIF e o vídeo (o vídeo começa desligado). No fim, o painel mostra a foto de frente, o GIF, uma miniatura por desafio e o vídeo, com links para baixar e o tamanho de cada arquivo. Mudar a qualidade reinicia o componente, porque a configuração é lida na montagem.
+- **Modo debug.** Mostra ao vivo o FPS, yaw / pitch / roll, a posição de frente aprendida, o yaw relativo (numa barra com a faixa de repouso de ±8° e o limiar de giro de ±16°), se a cabeça está parada, o desafio e o progresso, a dica atual, boca / sorriso / olhos, a luz do rosto e do fundo, e as issues. Serve para calibrar os limiares com rostos reais: anote os valores quando algo não for detectado. Os valores de pose vêm de um `HeadPoseDetector` do próprio painel, com os padrões do SDK.
+- **Voz.** "Ler instruções em voz alta" liga a opção `voice` (Web Speech API, no idioma da interface).
 
 ## Como rodar
 
@@ -40,7 +48,7 @@ Depois de alterar o código do pacote, rode `npm run sdk:build` (ou `npm run bui
 
 Os arquivos não são versionados (estão no `.gitignore`). Arquivos que já existem são mantidos; use `npm run setup -- --force` para baixar de novo, por exemplo depois de atualizar `@mediapipe/tasks-vision`. Os caminhos usados pelo app ficam em `src/engine.ts`.
 
-Só os modelos são baixados. Os frames da câmera são processados no navegador e não são enviados nem gravados.
+Só os modelos são baixados. Os frames da câmera são processados no navegador e nunca são enviados. As capturas da aba Liveness (fotos, GIF, vídeo) ficam só na memória da aba e somem ao recarregar.
 
 ### Câmera: localhost ou HTTPS
 
@@ -60,6 +68,25 @@ npm run dev:https   # https://<IP-da-sua-máquina>:5173
 No celular, o certificado só é aceito se a CA do mkcert estiver instalada nele (veja `mkcert -CAROOT`). Sem isso, o navegador mostra um aviso de segurança, que pode ser aceito manualmente para testes.
 
 Outros scripts: `npm run build` (typecheck + build de produção em `dist/`) e `npm run preview`.
+
+## Publicar no GitHub Pages
+
+O workflow [`Demo (GitHub Pages)`](../../.github/workflows/pages.yml) publica este exemplo a cada push na `main`. Também dá para rodar à mão, em **Actions → Demo (GitHub Pages) → Run workflow**. Ele:
+
+1. gera o build do SDK na raiz (`npm ci && npm run build`);
+2. instala o exemplo e baixa os modelos (`npm ci && npm run setup`);
+3. gera o site com `BASE_PATH=/<repo>/` e publica `dist/` no GitHub Pages.
+
+**Configuração (uma vez):** em **Settings → Pages → Build and deployment → Source**, escolha **GitHub Actions**. O endereço aparece no passo de deploy do workflow.
+
+**Subpasta.** Num site de projeto do GitHub Pages, o app fica em `/<repo>/`, não na raiz do domínio. O `vite.config.ts` lê a base de `BASE_PATH` (padrão `/`), e o `src/engine.ts` monta os caminhos dos modelos com `import.meta.env.BASE_URL`. Para testar localmente do mesmo jeito que o Pages serve:
+
+```bash
+BASE_PATH=/facial-check/ npm run build
+BASE_PATH=/facial-check/ npm run preview   # http://localhost:4173/facial-check/
+```
+
+**Para quem for testar:** o site é público (qualquer pessoa com o link abre) e servido por HTTPS, então a câmera funciona no celular sem certificado. Tudo roda no navegador de quem acessa, e nenhuma imagem é enviada.
 
 ## Observações
 
