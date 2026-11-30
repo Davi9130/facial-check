@@ -39,4 +39,9 @@ export const ptBR: LivenessTexts = {
     "partially-visible": "Deixe o rosto inteiro visível",
     unstable: "Mantenha o rosto parado",
   },
+  hints: {
+    "look-straight": "Olhe para a frente para começar",
+    "keep-turning": "Continue virando…",
+    "wrong-direction": "Para o outro lado",
+  },
 };

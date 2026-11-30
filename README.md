@@ -29,6 +29,7 @@ SDK for camera capture, face detection, facial analysis and Face Liveness flows 
 - [Events](#events)
 - [Building blocks](#building-blocks-facial-checkcore-and-facial-checkdetectors)
 - [Presentation Attack Detection (PAD)](#presentation-attack-detection-pad)
+- [Captures and GIF](#captures-and-gif)
 - [Errors](#errors)
 - [Examples](#examples)
 - [Limitations](#limitations)
@@ -167,6 +168,7 @@ Every option is optional. `FacialCheck`, `useFacialCheck` and `<FaceLiveness>` t
 | `analyzer` | — | `FaceAnalyzer` options (guide position and tolerance, `minFaceSize`, `maxFaceSize`, stability), or a custom analyzer. |
 | `padDetector` | none | A `PresentationAttackDetector` (see [PAD](#presentation-attack-detection-pad)). |
 | `pad` | `{ maxFrames: 3 }` | Most in-memory frames captured for the PAD per session, and `timeoutMs`. |
+| `captures` | `false` | `true` or `{ maxWidth, mirror, imageType, quality, gif }`: one picture per completed challenge and an animated GIF, in `result.captures` (see [Captures and GIF](#captures-and-gif)). |
 | `maxFps` | `15` | Upper bound on processed frames per second. |
 | `blinkMaxFps` | `30` | Upper bound on processed frames per second while the `blink` challenge is active (never below `maxFps`), so a 100–300 ms blink is seen in at least one frame. |
 | `maxDetectionErrors` | `5` | Consecutive failed detections before the session ends with `ENGINE_ERROR`. |
@@ -245,6 +247,7 @@ import { FaceLiveness } from "facial-check/react";
   randomChallenges
   engine="mediapipe"
   mediapipe={{ modelAssetPath: "/models/face_landmarker.task" }}
+  // Client-side signal, not an authorization decision: it can be forged.
   onSuccess={(result) => sendToBackend(result.sessionId, result.pad?.status)}
   onFailure={(result) => console.warn("challenge failed", result.challenges)}
   onError={(error) => console.error(error.code)}
@@ -267,7 +270,9 @@ Props are every `FacialCheckConfig` option, every `useFacialCheck` callback (`on
 | `mirrored` | `true` | Mirror the preview (selfie view). |
 | `showProgress` | `true` | Show the progress bar. |
 | `feedbackMs` | `900` | How long the per-challenge feedback stays visible. |
-| `className`, `style`, `classNames` | — | Classes for the root and the inner parts (`camera`, `guide`, `instructions`, `progress`, `overlay`, `actions`, `button`, `logo`, `panel`). |
+| `showDirectionCue` | `true` | Animated arrows at the side of the oval the head should turn to (`turn-left` / `turn-right`). They follow `mirrored` and pulse in the warning color on `wrong-direction`. |
+| `haptics` | `true` | Short vibration when a challenge is completed, on phones that support `navigator.vibrate`. |
+| `className`, `style`, `classNames` | — | Classes for the root and the inner parts (`camera`, `guide`, `directionCue`, `instructions`, `progress`, `overlay`, `actions`, `button`, `logo`, `panel`). |
 | `unstyled` | `false` | Drop all default inline styles and style everything yourself. |
 | `renderStart`, `renderLoading`, `renderSuccess`, `renderFailure`, `renderError` | — | Replace the content of each screen. |
 | `children` | — | Render prop drawn over the camera, for example a custom guide. |
@@ -278,11 +283,11 @@ Props are every `FacialCheckConfig` option, every `useFacialCheck` callback (`on
 
 The configuration (challenges, engine, camera…) is read when the component mounts. To apply a new one, change the component's `key`. Callbacks can change freely.
 
-**Building-block components**, for your own layout: `FaceCamera` (the `<video>` preview), `FaceGuide` (the face frame, with states `idle`, `searching`, `adjust`, `ready`, `success` and `error`), `ChallengeInstructions` (with `getInstruction()` for the text alone), and `LivenessProgress`. Helpers: `getErrorMessage(error, texts)` and `isPermissionDenied(error)`.
+**Building-block components**, for your own layout: `FaceCamera` (the `<video>` preview), `FaceGuide` (the face frame, with states `idle`, `searching`, `adjust`, `ready`, `success` and `error`), `ChallengeInstructions` (with `getInstruction()` for the text alone; pass `hint` to show the live guidance), `LivenessProgress`, and `DirectionCue` (turn arrows; `getTurnScreenSide(challenge, mirrored)` gives the side alone). Helpers: `getErrorMessage(error, texts)` and `isPermissionDenied(error)`.
 
 ## Texts and languages (i18n)
 
-With no props, the UI is in Brazilian Portuguese. Three locales are built in, each covering every key of `LivenessTexts` (challenges, face issues and errors included): `pt-BR` (default), `en` and `es`.
+With no props, the UI is in Brazilian Portuguese. Three locales are built in, each covering every key of `LivenessTexts` (challenges, face issues, hints and errors included): `pt-BR` (default), `en` and `es`.
 
 ```tsx
 <FaceLiveness locale="en" />
@@ -485,6 +490,8 @@ A challenge only advances when its detector confirms the movement, and **one nat
 - **Held movements** (`open-mouth`, `smile`, `turn-left`, `turn-right`) are lightly smoothed (EMA `0.7`) and confirmed after **100 ms** (and 2 frames) past the threshold, the same at 10, 15 or 30 fps. A 1-frame spike never passes.
 - **`blink`** is not smoothed and is confirmed by a **single closed frame** between two open ones (at 10 fps a blink may be seen in one frame only). Thresholds are relative to the user's own open-eye level (`closedRatio` `0.6`, `openRatio` `0.8`), learned while the eyes are open, so narrow eyes or a face looking down at a phone still work, and jitter with the eyes open stays far from the closed threshold. `thresholdMode: "absolute"` restores fixed thresholds.
 - While a challenge is active, its `progress` rises as the movement starts (towards the threshold) and while it is held, so the UI can show feedback during the gesture.
+- **Head turns are measured from the user's own neutral pose.** `HeadPoseDetector` learns the pose the user holds while still (`baseline: "adaptive"`, at most `maxBaselineOffset` = 12° away from straight on), so a camera off to the side or below the screen doesn't make one direction impossible and the other one free. A turn counts at **16°** from that pose (`yaw: { enter: 16, exit: 8 }`). The head must be *still* at rest to arm a movement, so coming back from a turn to one side never counts as a turn to the other. `baseline: "absolute"` restores angles measured from 0°.
+- **Live hints.** During `turn-left` / `turn-right`, `progress.hint` (and `ChallengeStep.hint`) tells the user what to do: `look-straight` (the turn can't start until the head is still facing the screen), `keep-turning` (right way, not far enough yet) or `wrong-direction` (turned to the other side). `<FaceLiveness>` shows them as instructions (`texts.hints`) and with the `DirectionCue` arrows.
 
 `head-tilt` was removed: passing it in `challenges` throws `INVALID_CONFIG` with a message pointing to `turn-left` / `turn-right`.
 
@@ -502,7 +509,7 @@ Subscribe with `facialCheck.on(name, listener)`, or through the matching `on…`
 | `challengeStarted` | `{ sessionId, challenge }` | A challenge (or a new attempt) starts. |
 | `challengeCompleted` | `{ sessionId, challenge }` | The detector confirmed the movement. |
 | `challengeFailed` | `{ sessionId, challenge, reason, attempt, willRetry }` | An attempt failed. |
-| `progress` | `{ sessionId, completed, total, current, currentIndex, challengeProgress, percent }` | Progress changed. `percent` goes from 0 to 100. |
+| `progress` | `{ sessionId, completed, total, current, currentIndex, challengeProgress, hint, percent }` | Progress changed. `percent` goes from 0 to 100. `hint` is the live guidance of the active challenge (`look-straight`, `keep-turning`, `wrong-direction`) or `null`. |
 | `completed` | `FacialCheckResult` | The session ended on its own (`completed` or `failed`), PAD included. |
 | `error` | `{ sessionId, error, fatal }` | An error happened. `fatal: true` means it ended the session. |
 | `warning` | `{ code, message, engine, challenges }` | `start()` skipped requested challenges the engine doesn't support (`UNSUPPORTED_CHALLENGES`). Not an error. |
@@ -578,11 +585,39 @@ const facialCheck = new FacialCheck({
 
 The SDK ships the contract, not an anti-spoofing model. For real protection, use a provider evaluated under ISO/IEC 30107-3.
 
+## Captures and GIF
+
+Opt-in. With `captures`, the session takes one picture when each challenge is completed and, at the end, builds an animated GIF from them. Both come back in `result.captures` (in `onSuccess`, `onFailure`, `onCompleted` and the `completed` event):
+
+```tsx
+<FaceLiveness
+  captures={{ maxWidth: 640, gif: { maxWidth: 320, delayMs: 700 } }}
+  onSuccess={(result) => {
+    const { frames, gif } = result.captures!; // Blobs
+    // frames: [{ challenge: "blink", index: 0, timestamp, width, height, image: Blob }, …]
+    if (gif) preview.src = URL.createObjectURL(gif); // revoke it when done
+  }}
+/>;
+```
+
+| Option | Default | Description |
+| --- | --- | --- |
+| `maxWidth` | `640` | Width of each picture (height keeps the ratio, never upscaled). |
+| `mirror` | `true` | Flip the pictures as the selfie preview shows them. |
+| `imageType` | `"image/jpeg"` | `"image/jpeg"`, `"image/png"` or `"image/webp"`. |
+| `quality` | `0.9` | 0–1, for JPEG and WebP. |
+| `gif` | `true` | `false` for pictures only, or `{ delayMs: 700, maxWidth: 320, loop: true }`. |
+
+- `captures` is `null` when the option is off, or when the session was stopped or ended in error. A `failed` session returns the pictures of the challenges completed before the failure.
+- A picture that can't be taken (no video frame yet) is skipped. A GIF that can't be built is reported as a non-fatal `CAPTURE_ERROR`, with `captures` set to `null`; the verdict doesn't change.
+- The GIF is encoded in the browser by a built-in encoder (256-color palette shared by all frames, no dependency). `encodeGif(frames, { delayMs, loop })` is exported if you need it for other `ImageData`.
+- **The pictures are biometric data**, and turning this on means your app collects them. See [Security and privacy](#security-and-privacy). They are client-side and can be forged like everything else in the result.
+
 ## Errors
 
 | Class | Codes |
 | --- | --- |
-| `FacialCheckError` (`isFacialCheckError`) | `CAMERA_ERROR`, `ENGINE_ERROR`, `PAD_ERROR`, `INVALID_CONFIG`, `INVALID_STATE`, `DESTROYED`, `UNKNOWN` |
+| `FacialCheckError` (`isFacialCheckError`) | `CAMERA_ERROR`, `ENGINE_ERROR`, `PAD_ERROR`, `CAPTURE_ERROR`, `INVALID_CONFIG`, `INVALID_STATE`, `DESTROYED`, `UNKNOWN` |
 | `CameraError` (`isCameraError`), in `cause` of `CAMERA_ERROR` | `PERMISSION_DENIED`, `NOT_FOUND`, `NOT_READABLE`, `OVERCONSTRAINED`, `INSECURE_CONTEXT`, `NOT_SUPPORTED`, `UNKNOWN` |
 | `FaceEngineError` (`isFaceEngineError`), in `cause` of `ENGINE_ERROR` | `MODEL_LOAD_FAILED`, `NOT_LOADED`, `DETECTION_FAILED` |
 
@@ -626,7 +661,7 @@ The header has an "Idioma do SDK" selector (pt-BR, en, es, auto) and a "Tema do 
 What the SDK does by default:
 
 - **Local processing.** Detection, analysis, challenges and PAD orchestration run in the browser. The only network requests are for the model and wasm files you serve.
-- **No upload and no storage.** The SDK never sends images or video anywhere, never records video, and never writes frames to `localStorage`, IndexedDB, cookies or the console. The PAD frames stay in memory for the duration of the analysis and are then dropped.
+- **No upload and no storage.** The SDK never sends images or video anywhere, never records video, and never writes frames to `localStorage`, IndexedDB, cookies or the console. The PAD frames stay in memory for the duration of the analysis and are then dropped. With the opt-in `captures` option, the pictures and GIF are handed to you in the result, and nowhere else.
 - **No biometric data in logs or results.** The SDK writes nothing to the console. Results and events carry statuses, timestamps, counts and confidences. Challenge evidence contains no images, landmarks or measurements.
 - **The camera is released** when the session ends (completed, failed or stopped), on `destroy()`, and when React components or hooks unmount. If the camera stops on its own (unplugged or permission revoked), the session reports `CAMERA_ERROR`.
 - **Permissions are handled.** Denied, missing, busy and insecure-context cases each have their own `CameraError` code, and `checkPermission()` reads the Permissions API when the browser supports it.
@@ -634,7 +669,7 @@ What the SDK does by default:
 What stays your responsibility, as the controller of the data:
 
 - **LGPD and biometric data.** Under the Brazilian LGPD (Lei 13.709/2018, art. 5 II and art. 11), biometric data is *sensitive personal data*. It needs a specific legal basis, usually the data subject's specific and prominent consent, plus purpose limitation and data minimization. Similar rules apply under the GDPR (art. 9) and other laws. Show a clear notice before you open the camera: what is processed, why, for how long, and who receives it.
-- **Image retention and processing.** By default, frames exist only in memory while they are processed. Nothing is retained. If your app keeps a capture (for example from `captureFrame()`) or uses a `PadProvider` that sends frames to a server, your app is collecting biometric data. Get consent first, encrypt it in transit and at rest, set a retention period and delete the data when it ends, and record it in your privacy notice and in the data protection impact assessment (RIPD/DPIA).
+- **Image retention and processing.** By default, frames exist only in memory while they are processed. Nothing is retained. If your app keeps a capture (for example from `captureFrame()` or `captures`) or uses a `PadProvider` that sends frames to a server, your app is collecting biometric data. Get consent first, encrypt it in transit and at rest, set a retention period and delete the data when it ends, and record it in your privacy notice and in the data protection impact assessment (RIPD/DPIA).
 - **Third-party providers.** A remote PAD provider is a data processor. Check its contract, where it stores data, and its certifications.
 - **Server-side checks.** Treat everything reported by the client as untrusted input. Bind `sessionId` to your own session, check timestamps, and apply rate limits.
 - **Content Security Policy.** If you use a CSP, allow `'wasm-unsafe-eval'` for MediaPipe, allow `blob:` workers if your bundler needs them, and allow `connect-src` and `script-src` to the origin of your models.

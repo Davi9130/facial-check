@@ -43,9 +43,19 @@ export interface ChallengeDetectorOptions {
 }
 
 /** What a challenge reports after a frame. */
+/**
+ * Live guidance for the user while a challenge runs (head movements only, for now):
+ * - `look-straight`: the head is not still at the neutral pose, so the movement cannot start yet;
+ * - `keep-turning`: the head is moving the right way but is not far enough yet;
+ * - `wrong-direction`: the head turned to the other side.
+ */
+export type ChallengeHint = "look-straight" | "keep-turning" | "wrong-direction";
+
 export interface ChallengeStep {
   /** Progress toward the movement being confirmed, from 0 to 1. */
   readonly progress: number;
+  /** Guidance for the user on this frame, if any. */
+  readonly hint?: ChallengeHint | null;
   /** `true` on the frame where the detector confirmed the movement. */
   readonly completed: boolean;
   /** `false` when the frame had no usable face data. */
@@ -149,6 +159,8 @@ export interface ChallengeProgress {
   readonly current: ChallengeType | null;
   /** Progress of the active challenge, from 0 to 1. */
   readonly challengeProgress: number;
+  /** Live guidance for the active challenge (see `ChallengeHint`), or `null`. */
+  readonly hint: ChallengeHint | null;
   /** Overall progress, from 0 to 100. */
   readonly percent: number;
 }

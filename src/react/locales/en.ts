@@ -39,4 +39,9 @@ export const en: LivenessTexts = {
     "partially-visible": "Keep your whole face visible",
     unstable: "Hold your face still",
   },
+  hints: {
+    "look-straight": "Look straight ahead to start",
+    "keep-turning": "Keep turning…",
+    "wrong-direction": "The other way",
+  },
 };

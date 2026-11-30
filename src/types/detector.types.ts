@@ -188,16 +188,25 @@ export type HeadMovementEvent = MovementEvent<"head-movement"> & {
 };
 
 export interface HeadPoseThresholds {
-  /** Smoothed |angle| (degrees) at or above which the movement counts. */
+  /** Smoothed |angle| from the neutral pose (degrees) at or above which the movement counts. */
   enter?: number;
-  /** Smoothed |angle| below which the head is back at rest on this axis (hysteresis). */
+  /** Smoothed |angle| from the neutral pose below which the head is back at rest on this axis (hysteresis). */
   exit?: number;
 }
+
+/**
+ * Reference pose the angles are measured from.
+ * - `"adaptive"`: the pose the user holds while looking at the screen, learned
+ *   while the head is still and bounded by `maxBaselineOffset`. Works when the
+ *   camera is off to the side or below the screen.
+ * - `"absolute"`: 0° (facing the camera straight on).
+ */
+export type HeadPoseBaseline = "adaptive" | "absolute";
 
 export interface HeadPoseDetectorOptions extends TemporalDetectorOptions {
   /** Movements to detect. Default: all. */
   movements?: readonly HeadMovement[];
-  /** Yaw thresholds (turn left / right). Default: `{ enter: 20, exit: 10 }`. */
+  /** Yaw thresholds (turn left / right). Default: `{ enter: 16, exit: 8 }`. */
   yaw?: HeadPoseThresholds;
   /** Pitch thresholds (look up / down). Default: `{ enter: 15, exit: 8 }`. */
   pitch?: HeadPoseThresholds;
@@ -205,6 +214,10 @@ export interface HeadPoseDetectorOptions extends TemporalDetectorOptions {
   roll?: HeadPoseThresholds;
   /** Used to analyze raw `FaceDetectionResult` inputs. */
   headPose?: HeadPoseAnalyzerOptions;
+  /** Reference pose of the angles. Default: `"adaptive"`. */
+  baseline?: HeadPoseBaseline;
+  /** Largest neutral offset (degrees, per axis) accepted by the adaptive baseline. Default: `12`. */
+  maxBaselineOffset?: number;
 }
 
 export interface SmoothedHeadPose {
@@ -218,6 +231,12 @@ export type HeadPoseDetectorResult = Omit<DetectorResult<HeadMovementEvent>, "ra
   readonly raw: SmoothedHeadPose | null;
   /** Smoothed pose, or `null` without data. */
   readonly pose: SmoothedHeadPose | null;
+  /** Neutral pose the movements are measured from (all zeros with `baseline: "absolute"`), or `null` before the first pose. */
+  readonly baseline: SmoothedHeadPose | null;
+  /** Smoothed pose minus `baseline`: what the thresholds compare. `null` without data. */
+  readonly relative: SmoothedHeadPose | null;
+  /** `true` when the head is still (it must be, at rest, to arm a movement). */
+  readonly still: boolean;
   /** Phase of each enabled movement. */
   readonly phases: Readonly<Partial<Record<HeadMovement, DetectorPhase>>>;
   /**

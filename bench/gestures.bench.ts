@@ -110,7 +110,24 @@ const GESTURES: readonly Gesture[] = [
     },
     detector: () => new HeadPoseDetector({ movements: ["turn-left"] }),
   },
+  turn("turn-left, short turn (yaw 20°, 600 ms)", -20, 600, 0, 1.5),
+  turn("turn-right, camera off to the side (rest yaw -12°, turn 25°)", 25, 700, -12, 1.5),
+  turn("turn-left, camera off to the side (rest yaw -12°, turn 25°)", -25, 700, -12, 1.5),
+  turn("turn-right, noisy landmarks (face-api, ±4°, yaw 25°)", 25, 700, 0, 4),
 ];
+
+/** Head turn of `amplitude` degrees around a resting yaw of `restYaw`. */
+function turn(name: string, amplitude: number, durationMs: number, restYaw: number, noiseDeg: number): Gesture {
+  return {
+    name,
+    duration: durationMs,
+    frame: (t, ts, n, x) => {
+      const yaw = restYaw + amplitude * x.amp * (t === null ? 0 : bump(t, durationMs * x.dur, 250, 250)) + noiseDeg * n();
+      return analysis(ts, { headPose: { yaw } });
+    },
+    detector: () => new HeadPoseDetector({ movements: [amplitude < 0 ? "turn-left" : "turn-right"] }),
+  };
+}
 
 interface Outcome {
   readonly attempts: number | null;
@@ -172,6 +189,31 @@ it("gesture responsiveness", () => {
       rows.push(
         `| ${g.name} | ${fps} | ${Math.round((first / RUNS) * 100)}% | ${done.length ? meanAttempts.toFixed(2) : "—"} | ${Math.round((missed / RUNS) * 100)}% | ${Number.isFinite(latency) ? `${Math.round(latency)} ms` : "—"} | ${fp} |`,
       );
+    }
+  }
+  console.info(rows.join("\n"));
+});
+
+/**
+ * Coming back from a turn to one side must not count as a turn to the other
+ * side: hold `from`° for 600 ms, come back to 0° in `returnMs`, rest 1.5 s.
+ */
+it("no false turn when coming back from the opposite side", () => {
+  const rows: string[] = ["| Scenario | fps | False turn-right events / 200 runs |", "|---|---:|---:|"];
+  for (const [from, returnMs] of [[-28, 250], [-28, 600], [-40, 400]] as const) {
+    for (const fps of FPS) {
+      let falseEvents = 0;
+      for (let i = 0; i < RUNS; i += 1) {
+        const rnd = seeded(500 + i);
+        const n = () => rnd() * 2 - 1;
+        const detector = new HeadPoseDetector({ movements: ["turn-right"] });
+        for (let ts = rnd() * (1000 / fps); ts < 2400; ts += 1000 / fps) {
+          const t = ts - 600;
+          const k = t <= 0 ? 1 : t >= returnMs ? 0 : 0.5 + 0.5 * Math.cos((Math.PI * t) / returnMs);
+          if (detector.update(analysis(ts, { headPose: { yaw: from * k + 1.5 * n() } }), ts).event) falseEvents += 1;
+        }
+      }
+      rows.push(`| from ${from}° back to 0° in ${returnMs} ms | ${fps} | ${falseEvents} |`);
     }
   }
   console.info(rows.join("\n"));

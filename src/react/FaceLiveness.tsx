@@ -4,6 +4,7 @@ import type { FaceAnalysis, FaceAnalysisIssue } from "../types/analysis.types";
 import type { ChallengeCompletedEvent, ChallengeFailedEvent } from "../types/challenge.types";
 import type { FacialCheckResult } from "../types/session.types";
 import { ChallengeInstructions, type ChallengeFeedback } from "./ChallengeInstructions";
+import { DirectionCue } from "./DirectionCue";
 import { FaceCamera } from "./FaceCamera";
 import { FaceGuide, type FaceGuideState } from "./FaceGuide";
 import { useFacialCheck, type FacialCheckHookError, type UseFacialCheckOptions, type UseFacialCheckResult } from "./hooks";
@@ -30,6 +31,8 @@ export interface FaceLivenessRenderState extends UseFacialCheckResult {
 export interface FaceLivenessClassNames {
   camera?: string | undefined;
   guide?: string | undefined;
+  /** Arrows showing where to turn the head (`turn-left` / `turn-right`). */
+  directionCue?: string | undefined;
   instructions?: string | undefined;
   progress?: string | undefined;
   overlay?: string | undefined;
@@ -70,6 +73,10 @@ export interface FaceLivenessProps extends UseFacialCheckOptions, FacialCheckCon
   showProgress?: boolean | undefined;
   /** How long the per-challenge feedback stays visible, in ms. Default: `900`. */
   feedbackMs?: number | undefined;
+  /** Show animated arrows at the side the head should turn to (turn challenges). Default: `true`. */
+  showDirectionCue?: boolean | undefined;
+  /** Vibrate briefly when a challenge is completed (phones that support `navigator.vibrate`). Default: `true`. */
+  haptics?: boolean | undefined;
   /** Replaces the start screen content (shown before the first session). */
   renderStart?: (state: FaceLivenessRenderState) => ReactNode;
   /** Replaces the success screen content. */
@@ -133,6 +140,14 @@ function toPhase(state: UseFacialCheckResult): LivenessPhase {
   }
 }
 
+function vibrate(ms: number): void {
+  try {
+    (globalThis.navigator as (Navigator & { vibrate?: (pattern: number) => boolean }) | undefined)?.vibrate?.(ms);
+  } catch {
+    // Not supported or blocked (e.g. no user activation): ignore.
+  }
+}
+
 const BLOCKING: readonly FaceAnalysisIssue[] = ["no-face", "multiple-faces", "partially-visible"];
 
 function toGuideState(phase: LivenessPhase, state: UseFacialCheckResult, issues: readonly FaceAnalysisIssue[], feedback: ChallengeFeedback): FaceGuideState {
@@ -180,6 +195,8 @@ export function FaceLiveness(props: FaceLivenessProps) {
     mirrored = true,
     showProgress = true,
     feedbackMs = 900,
+    showDirectionCue = true,
+    haptics = true,
     renderStart,
     renderSuccess,
     renderFailure,
@@ -224,6 +241,7 @@ export function FaceLiveness(props: FaceLivenessProps) {
     },
     onChallengeCompleted: (event: ChallengeCompletedEvent) => {
       showFeedback("done", feedbackMs);
+      if (haptics) vibrate(35);
       onChallengeCompleted?.(event);
     },
     onChallengeFailed: (event: ChallengeFailedEvent) => {
@@ -236,7 +254,21 @@ export function FaceLiveness(props: FaceLivenessProps) {
   const issues = phase === "capture" ? liveIssues : [];
   const renderState: FaceLivenessRenderState = { ...state, phase, liveIssues: issues, feedback, texts, retry: state.start };
   const guideState = toGuideState(phase, state, issues, feedback);
-  const challengeProgress = state.challenge?.status === "active" ? state.challenge.progress : undefined;
+  // Live progress of the active challenge (the `challenge` snapshot only changes on challenge events).
+  const challengeProgress =
+    state.challenge?.status === "active" ? (state.progressDetails?.challengeProgress ?? state.challenge.progress) : undefined;
+  const hint = phase === "capture" && feedback === null ? (state.progressDetails?.hint ?? null) : null;
+  const cue =
+    showDirectionCue && phase === "capture" && state.status === "running" && feedback === null ? (
+      <DirectionCue
+        challenge={state.currentChallenge}
+        mirrored={mirrored}
+        hint={hint}
+        progress={challengeProgress}
+        className={classNames.directionCue}
+        unstyled={unstyled}
+      />
+    ) : null;
 
   const start = () => {
     setLiveIssues([]);
@@ -313,6 +345,7 @@ export function FaceLiveness(props: FaceLivenessProps) {
             challenge={state.currentChallenge}
             faceIssues={issues}
             feedback={feedback}
+            hint={hint}
             texts={texts}
             unstyled={unstyled}
           />
@@ -457,6 +490,7 @@ export function FaceLiveness(props: FaceLivenessProps) {
               {phase === "capture" && panel("instructions", below)}
               <div className="fc-liveness__frame" style={sx({ position: "relative", flex: "1 1 auto", minHeight: 0 }, undefined, unstyled)}>
                 <FaceGuide state={guideState} progress={challengeProgress} fit="contain" className={classNames.guide} unstyled={unstyled} />
+                {cue}
                 {children?.(renderState)}
               </div>
               {cameraOverlay}
@@ -498,6 +532,7 @@ export function FaceLiveness(props: FaceLivenessProps) {
         {logoPosition === "top" && logoNode}
         <FaceCamera videoRef={state.videoRef} mirrored={mirrored} label={texts.cameraLabel} className={classNames.camera} unstyled={unstyled}>
           <FaceGuide state={guideState} progress={challengeProgress} className={classNames.guide} unstyled={unstyled} />
+          {cue}
           {cameraOverlay}
           {children?.(renderState)}
         </FaceCamera>

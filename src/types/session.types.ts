@@ -27,6 +27,8 @@ import type { FaceApiEngineOptions } from "../engines/FaceApiEngine";
 import type { FaceEngine } from "../engines/FaceEngine";
 import type { MediaPipeEngineOptions } from "../engines/MediaPipeEngine";
 import type { FaceDetectionResult } from "./face.types";
+import type { CaptureFrameOptions } from "./camera.types";
+import type { FacialCheckCaptureOptions, FacialCheckCaptures } from "./capture.types";
 
 /** Built-in engines selectable by name. */
 export type FacialCheckEngineName = "face-api" | "mediapipe";
@@ -72,6 +74,8 @@ export type FacialCheckErrorCode =
   | "ENGINE_ERROR"
   /** The PAD detector rejected (the challenge verdict is kept; `pad` is `null`). */
   | "PAD_ERROR"
+  /** The captures could not be built (the verdict is kept; `captures` is `null`). Not fatal. */
+  | "CAPTURE_ERROR"
   /** Invalid configuration. */
   | "INVALID_CONFIG"
   /** Method called in a state that does not allow it. */
@@ -107,7 +111,7 @@ export interface SessionCamera {
   start(): Promise<MediaStream>;
   stop(): void;
   attach(video: HTMLVideoElement): Promise<void>;
-  captureFrame(): HTMLCanvasElement;
+  captureFrame(options?: CaptureFrameOptions): HTMLCanvasElement;
 }
 
 /** What a session needs from a PAD (`PresentationAttackDetector` satisfies it). */
@@ -200,6 +204,12 @@ export interface FacialCheckResult {
    * configured or the session ended before it ran.
    */
   readonly pad: PadAnalysis | null;
+  /**
+   * Pictures of the completed challenges and their GIF, when
+   * `config.captures` is enabled and the session ended as `completed` or
+   * `failed`. `null` otherwise. Biometric data: handle with care.
+   */
+  readonly captures: FacialCheckCaptures | null;
   readonly error: FacialCheckErrorInfo | null;
 }
 
@@ -242,6 +252,13 @@ export interface FacialCheckConfig extends ChallengeSettings {
    */
   padDetector?: SessionPad;
   pad?: FacialCheckPadOptions;
+
+  /**
+   * Take one picture per completed challenge and build an animated GIF from
+   * them, returned in `result.captures`. `true` uses the defaults. Default:
+   * `false` (nothing is captured). Pictures are biometric data: get consent.
+   */
+  captures?: boolean | FacialCheckCaptureOptions;
 
   /** Upper bound of processed frames per second. Default: `15`. */
   maxFps?: number;

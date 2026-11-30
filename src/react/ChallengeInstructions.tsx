@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
 import type { FaceAnalysisIssue } from "../types/analysis.types";
-import type { ChallengeType } from "../types/challenge.types";
+import type { ChallengeHint, ChallengeType } from "../types/challenge.types";
 import type { FacialCheckStatus } from "../types/session.types";
 import { cssVar, cx, sx } from "./styles";
 import { useLivenessTexts, useThemeVars, type FacialCheckConfigValue } from "./FacialCheckProvider";
@@ -18,6 +18,8 @@ export interface InstructionInput {
   /** Live face issues (`"too-far"`, `"not-centered"`, …). */
   faceIssues?: readonly FaceAnalysisIssue[] | undefined;
   feedback?: ChallengeFeedback | undefined;
+  /** Live guidance of the active challenge (`ChallengeProgress.hint`). */
+  hint?: ChallengeHint | null | undefined;
 }
 
 export interface Instruction {
@@ -29,9 +31,15 @@ export interface Instruction {
 // are expected, since the challenges ask the user to move.
 const BLOCKING_DURING_CHALLENGE: readonly FaceAnalysisIssue[] = ["no-face", "multiple-faces", "partially-visible"];
 
+const HINT_TONES: Record<ChallengeHint, InstructionTone> = {
+  "look-straight": "info",
+  "keep-turning": "action",
+  "wrong-direction": "warning",
+};
+
 /** Picks the instruction to show for a state (pure, usable in custom UIs). */
 export function getInstruction(input: InstructionInput, texts: LivenessTexts = resolveTexts()): Instruction {
-  const { status, challenge = null, faceIssues = [], feedback = null } = input;
+  const { status, challenge = null, faceIssues = [], feedback = null, hint = null } = input;
   switch (status) {
     case "initializing":
       return { text: texts.loading, tone: "info" };
@@ -46,6 +54,7 @@ export function getInstruction(input: InstructionInput, texts: LivenessTexts = r
       if (feedback === "retry") return { text: texts.challengeRetry, tone: "warning" };
       const issue = faceIssues.find((i) => BLOCKING_DURING_CHALLENGE.includes(i));
       if (issue) return { text: texts.issues[issue], tone: "warning" };
+      if (hint) return { text: texts.hints[hint], tone: HINT_TONES[hint] };
       return challenge ? { text: texts.challenges[challenge], tone: "action" } : { text: texts.waitingFace, tone: "info" };
     }
     case "analyzing-pad":
@@ -98,6 +107,7 @@ export function ChallengeInstructions({ texts, locale, messages, theme, classNam
       aria-live="polite"
       data-tone={instruction.tone}
       data-challenge={input.challenge ?? undefined}
+      data-hint={input.hint ?? undefined}
     >
       {instruction.text}
     </p>

@@ -12,6 +12,7 @@ import type {
   SessionCamera,
 } from "../types/session.types";
 import { FacialCheckError } from "./FacialCheckError";
+import { resolveCaptureOptions, type ResolvedCaptureOptions } from "../capture/captures";
 
 export const FACIAL_CHECK_DEFAULTS = Object.freeze({
   engine: "face-api",
@@ -30,6 +31,8 @@ export interface ResolvedFacialCheckConfig {
   readonly maxDetectionErrors: number;
   readonly padMaxFrames: number;
   readonly padTimeoutMs: number | undefined;
+  /** `null` when captures are off. */
+  readonly captures: ResolvedCaptureOptions | null;
   readonly now: () => number;
   readonly createSessionId: (() => string) | undefined;
 }
@@ -77,6 +80,7 @@ export function resolveFacialCheckConfig(config: FacialCheckConfig = {}): Resolv
     maxDetectionErrors,
     padMaxFrames,
     padTimeoutMs: config.pad?.timeoutMs,
+    captures: resolveCaptureOptions(config.captures, invalid),
     now: config.now ?? Date.now,
     createSessionId: config.createSessionId,
   };

@@ -283,3 +283,31 @@ pre {
   font: inherit;
   cursor: pointer;
 }
+
+.captures {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.captures figure {
+  margin: 0;
+}
+
+.captures img {
+  display: block;
+  width: 100%;
+  border-radius: 8px;
+}
+
+.captures figcaption {
+  font-size: 12px;
+  opacity: 0.7;
+  margin-top: 2px;
+}
+
+.capture-frames {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
+  gap: 6px;
+}

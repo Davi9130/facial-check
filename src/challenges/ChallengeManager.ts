@@ -5,6 +5,7 @@ import type {
   ChallengeEvidence,
   ChallengeFactory,
   ChallengeFailureReason,
+  ChallengeHint,
   ChallengeManagerEvents,
   ChallengeManagerOptions,
   ChallengeManagerStep,
@@ -34,6 +35,7 @@ interface Slot {
   status: ChallengeStatus;
   attempts: number;
   progress: number;
+  hint: ChallengeHint | null;
   startedAt: number | null;
   attemptStartedAt: number | null;
   endedAt: number | null;
@@ -158,6 +160,7 @@ export class ChallengeManager {
       status: "pending",
       attempts: 0,
       progress: 0,
+      hint: null,
       startedAt: null,
       attemptStartedAt: null,
       endedAt: null,
@@ -190,6 +193,7 @@ export class ChallengeManager {
     if (step.completed) {
       slot.status = "completed";
       slot.progress = 1;
+      slot.hint = null;
       slot.endedAt = ts;
       slot.evidence = step.evidence;
       slot.failureReason = null;
@@ -199,6 +203,7 @@ export class ChallengeManager {
     }
 
     slot.progress = Math.min(0.99, Math.max(0, step.progress));
+    slot.hint = step.hint ?? null;
     return this.afterFrame();
   }
 
@@ -278,6 +283,7 @@ export class ChallengeManager {
       currentIndex: slot ? slot.index : null,
       current: slot ? slot.type : null,
       challengeProgress,
+      hint: slot ? slot.hint : null,
       percent: total === 0 ? 0 : Math.round(((completed + challengeProgress) / total) * 1000) / 10,
     };
   }
@@ -352,6 +358,7 @@ export class ChallengeManager {
     slot.attemptStartedAt = ts;
     slot.lastFaceAt = ts;
     slot.progress = 0;
+    slot.hint = null;
     // Fresh detector state: the movement must be performed within this attempt.
     slot.challenge.reset();
   }

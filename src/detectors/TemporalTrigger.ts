@@ -68,6 +68,11 @@ export class TemporalTrigger {
     }
   }
 
+  /** Current phase (`idle` until the signal rested for `minRestFrames`). */
+  getPhase(): DetectorPhase {
+    return this.phase;
+  }
+
   /**
    * @param value Signal of this frame (higher = more active).
    * @param restValue Signal used to decide "at rest" (defaults to `value`).

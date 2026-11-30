@@ -258,6 +258,7 @@ export class FacialCheck {
       durationMs: null,
       challenges: { sessionId: "", status: "idle", passed: false, startedAt: null, endedAt: null, challenges: [] },
       pad: null,
+      captures: null,
       error: null,
     };
   }

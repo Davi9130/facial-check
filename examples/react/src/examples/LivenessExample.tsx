@@ -30,6 +30,8 @@ export function LivenessExample({ engine }: ExampleProps) {
         {...engineOptions}
         challenges={["blink", "open-mouth", "turn-left", "turn-right"]}
         randomChallenges
+        // One picture per completed challenge + a GIF, returned in result.captures.
+        captures={{ gif: { delayMs: 700 } }}
         onSuccess={(r) => {
           setError(null);
           setResult(r);

@@ -9,6 +9,7 @@ export * from "./camera";
 export type * from "./types";
 export * from "./analysis";
 export * from "./challenges";
+export * from "./capture";
 export {
   FACE_API_SUPPORTED_CHALLENGES,
   engineSupportedChallenges,

@@ -1,5 +1,5 @@
 import type { FaceAnalysisIssue } from "../types/analysis.types";
-import type { ChallengeType } from "../types/challenge.types";
+import type { ChallengeHint, ChallengeType } from "../types/challenge.types";
 import { locales, ptBR, type BuiltinLocale } from "./locales";
 
 /**
@@ -59,15 +59,18 @@ export interface LivenessTexts {
   challenges: Record<ChallengeType, string>;
   /** Live face issues (distance, framing, …). */
   issues: Record<FaceAnalysisIssue, string>;
+  /** Live guidance while a head movement runs (see `ChallengeHint`). */
+  hints: Record<ChallengeHint, string>;
 }
 
 /** Default texts (pt-BR). Same object as `ptBR`. */
 export const DEFAULT_TEXTS: LivenessTexts = ptBR;
 
 /** Partial `texts` prop: nested maps can also be partial. */
-export type LivenessTextsInput = Partial<Omit<LivenessTexts, "challenges" | "issues">> & {
+export type LivenessTextsInput = Partial<Omit<LivenessTexts, "challenges" | "issues" | "hints">> & {
   challenges?: Partial<LivenessTexts["challenges"]> | undefined;
   issues?: Partial<LivenessTexts["issues"]> | undefined;
+  hints?: Partial<LivenessTexts["hints"]> | undefined;
 };
 
 /**
@@ -114,12 +117,13 @@ export function mergeTexts(base: LivenessTexts, ...layers: (LivenessTextsInput |
   let result = base;
   for (const layer of layers) {
     if (!layer) continue;
-    const { challenges, issues, ...rest } = layer;
+    const { challenges, issues, hints, ...rest } = layer;
     result = {
       ...result,
       ...stripUndefined(rest),
       challenges: { ...result.challenges, ...stripUndefined(challenges) },
       issues: { ...result.issues, ...stripUndefined(issues) },
+      hints: { ...result.hints, ...stripUndefined(hints) },
     };
   }
   return result;
@@ -134,6 +138,7 @@ export function mergeTextsInput(base: LivenessTextsInput | undefined, top: Liven
     ...stripUndefined(top),
     challenges: { ...base.challenges, ...stripUndefined(top.challenges) },
     issues: { ...base.issues, ...stripUndefined(top.issues) },
+    hints: { ...base.hints, ...stripUndefined(top.hints) },
   };
 }
 

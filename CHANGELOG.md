@@ -6,6 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- **Head turns are easier and fairer.** `HeadPoseDetector` measures angles from the user's own neutral pose (new `baseline: "adaptive"` default, bounded by `maxBaselineOffset`, 12°), and arms a movement only while the head is still at rest. Yaw thresholds are now `enter: 16`, `exit: 8` (were `20` / `10`). Measured with `npm run bench`: with the camera 12° off to the side, turns went from 0% to 96–100% detected on the first try; a short 20° turn at 15 fps from 14% to 70%; noisy face-api.js landmarks at 10 fps from 77% to 97%; coming back from a turn to the other side gives 0 false turns. `baseline: "absolute"` restores the previous behaviour.
+- `<FaceLiveness>`: the progress ring around the oval now follows the movement live (it stayed at 0 until the challenge ended).
+
+### Added
+
+- Live hints for head turns: `ChallengeHint` (`look-straight`, `keep-turning`, `wrong-direction`) in `ChallengeStep.hint` and `ChallengeProgress.hint`, shown by `<FaceLiveness>` and `getInstruction({ hint })`, with `texts.hints` in the three locales.
+- `DirectionCue` component and `getTurnScreenSide()`: animated arrows at the side the head should turn to, following the preview mirroring. `<FaceLiveness>` shows them (`showDirectionCue`, `classNames.directionCue`).
+- `<FaceLiveness haptics>` (default `true`): short vibration when a challenge is completed.
+- `HeadPoseDetectorResult`: `baseline`, `relative` and `still`. `TemporalTrigger.getPhase()`.
+
+- `captures` option (off by default): one picture per completed challenge and an animated GIF built from them, returned as Blobs in `result.captures` (`FacialCheckCaptures`). New non-fatal error code `CAPTURE_ERROR`.
+- `encodeGif()`: dependency-free animated GIF encoder.
+- `FacialCheckResult.captures` (`null` unless `captures` is enabled). `SessionCamera.captureFrame` now receives optional `CaptureFrameOptions`.
+
 ## [0.2.0] - 2026-11-29
 
 First version published to npm. `0.1.0` was tagged in the repository but never published, so the notes below are relative to it.

@@ -1,9 +1,11 @@
+import { buildCaptures, fitWidth, type PendingCapture } from "../capture/captures";
 import type { ChallengeManager } from "../challenges/ChallengeManager";
 import type { FaceEngine } from "../engines/FaceEngine";
 import type { PadAnalysis } from "../pad/PadResult";
 import type { PadFrame } from "../pad/PadProvider";
 import type { FaceDetectionResult } from "../types/face.types";
-import type { ChallengeSessionResult } from "../types/challenge.types";
+import type { FacialCheckCaptures } from "../types/capture.types";
+import type { ChallengeSessionResult, ChallengeState } from "../types/challenge.types";
 import type {
   FacialCheckErrorCode,
   FacialCheckErrorInfo,
@@ -48,7 +50,8 @@ const FRAME_JITTER_MS = 2;
  * `completed` (every challenge done), `failed` (a challenge failed),
  * `stopped` (`stop()`) or `error` (camera lost, engine failing). The camera
  * is released as soon as the session ends; captured PAD frames are kept in
- * memory only until the PAD answers.
+ * memory only until the PAD answers. With `config.captures`, one picture per
+ * completed challenge (and their GIF) is returned in `result.captures`.
  *
  * Usually created by `FacialCheck`; usable alone with injected dependencies.
  */
@@ -80,6 +83,10 @@ export class FacialSession {
   private faceVisible = false;
   private padFrames: PadFrame[] = [];
   private padAbort: AbortController | null = null;
+  private pendingCaptures: PendingCapture[] = [];
+  private captureResult: FacialCheckCaptures | null = null;
+  /** Challenges ended; the loop is over while the PAD and captures are prepared. */
+  private finishing = false;
 
   constructor(deps: FacialSessionDeps) {
     this.deps = deps;
@@ -157,6 +164,7 @@ export class FacialSession {
       durationMs: this.startedAt !== null && this.endedAt !== null ? this.endedAt - this.startedAt : null,
       challenges: this.challengesStartedAt === null ? { ...challenges, sessionId: this.id, status: "idle", passed: false, challenges: [] } : challenges,
       pad: this.padAnalysis,
+      captures: this.captureResult,
       error: this.errorInfo,
     };
   }
@@ -253,6 +261,7 @@ export class FacialSession {
       c.on("challengeStarted", (e) => this.events.emit("challengeStarted", e)),
       c.on("challengeCompleted", (e) => {
         this.capturePadFrame();
+        this.captureChallenge(e.challenge);
         this.events.emit("challengeCompleted", e);
       }),
       c.on("challengeFailed", (e) => this.events.emit("challengeFailed", e)),
@@ -272,18 +281,38 @@ export class FacialSession {
     }
   }
 
+  private captureChallenge(challenge: ChallengeState): void {
+    const options = this.deps.config.captures;
+    if (!options) return;
+    const { videoWidth, videoHeight } = this.deps.video;
+    const size = videoWidth > 0 && videoHeight > 0 ? fitWidth(videoWidth, videoHeight, options.maxWidth) : {};
+    try {
+      const canvas = this.deps.camera.captureFrame({ ...size, mirror: options.mirror });
+      this.pendingCaptures.push({ challenge: challenge.type, index: challenge.index, timestamp: this.now(), canvas });
+    } catch {
+      // No frame available (e.g. video not ready): this challenge has no picture.
+    }
+  }
+
   private async onChallengesFinished(result: ChallengeSessionResult): Promise<void> {
     if (!this.isLooping()) return;
     this.challengeResult = result;
     const outcome = result.passed ? "completed" : "failed";
     const pad = this.deps.padDetector;
-    if (!pad) {
+    if (!pad && !this.deps.config.captures) {
       this.end(outcome);
       return;
     }
 
+    this.finishing = true;
     this.cancelFrame();
     this.releaseCamera();
+    await this.buildCaptures();
+    if (this.isEnded) return; // stopped meanwhile.
+    if (!pad) {
+      this.end(outcome);
+      return;
+    }
     this.setStatus("analyzing-pad");
     const abort = new AbortController();
     this.padAbort = abort;
@@ -307,6 +336,21 @@ export class FacialSession {
     this.end(outcome);
   }
 
+  private async buildCaptures(): Promise<void> {
+    const options = this.deps.config.captures;
+    const pending = this.pendingCaptures;
+    this.pendingCaptures = [];
+    if (!options) return;
+    try {
+      const captures = await buildCaptures(pending, options);
+      if (!this.isEnded) this.captureResult = captures;
+    } catch (error) {
+      if (!this.isEnded) {
+        this.emitError(new FacialCheckError("CAPTURE_ERROR", "FacialSession: the captures could not be built.", { cause: error }), false);
+      }
+    }
+  }
+
   // ------------------------------------------------------------------ ending
 
   private fail(error: FacialCheckError): void {
@@ -324,6 +368,7 @@ export class FacialSession {
     this.padAbort?.abort();
     this.padAbort = null;
     this.padFrames = [];
+    this.pendingCaptures = [];
     for (const off of this.unsubscribe) off();
     this.unsubscribe = [];
     if (this.deps.challenges.getStatus() === "running") {
@@ -355,7 +400,7 @@ export class FacialSession {
   }
 
   private isLooping(): boolean {
-    return this.status !== "created" && LOOPING.has(this.status);
+    return !this.finishing && this.status !== "created" && LOOPING.has(this.status);
   }
 
   private setStatus(status: FacialSessionStatus): void {
