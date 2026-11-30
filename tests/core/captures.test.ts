@@ -148,7 +148,7 @@ describe("captures — one picture per completed challenge and a GIF", () => {
     await t.play(PERFORM.blink);
     await flush();
     expect(t.facialCheck.getStatus()).toBe("completed");
-    expect(t.facialCheck.getResults().captures).toEqual({ frames: [], portrait: null, gif: null });
+    expect(t.facialCheck.getResults().captures).toEqual({ frames: [], portrait: null, gif: null, video: null });
   });
 
   it("reports a failing GIF build as a non-fatal CAPTURE_ERROR", async () => {
@@ -166,6 +166,33 @@ describe("captures — one picture per completed challenge and a GIF", () => {
   });
 });
 
+describe("captures — quality presets", () => {
+  it("applies the presets, explicit settings win", () => {
+    const low = resolveCaptureOptions({ quality: "low", gif: { quality: "low" }, video: { quality: "low" } }, invalid);
+    expect(low).toMatchObject({ maxWidth: 480, quality: 0.6, gif: { maxWidth: 240, colors: 64 }, video: { videoBitsPerSecond: 400_000 } });
+    const high = resolveCaptureOptions({ quality: "high", gif: { quality: "high" }, video: { quality: "high" } }, invalid);
+    expect(high).toMatchObject({ maxWidth: 1280, quality: 0.92, gif: { maxWidth: 480, colors: 256 }, video: { videoBitsPerSecond: 2_500_000 } });
+    const mixed = resolveCaptureOptions(
+      { quality: "low", maxWidth: 800, gif: { quality: "low", colors: 200 }, video: { quality: "low", videoBitsPerSecond: 123_000, mimeType: "video/mp4", maxDurationMs: 5000 } },
+      invalid,
+    );
+    expect(mixed).toMatchObject({ maxWidth: 800, quality: 0.6, gif: { maxWidth: 240, colors: 200 }, video: { videoBitsPerSecond: 123_000, mimeType: "video/mp4", maxDurationMs: 5000 } });
+    expect(resolveCaptureOptions({ quality: 0.5 }, invalid)?.quality).toBe(0.5);
+    expect(resolveCaptureOptions({ video: true }, invalid)?.video).toEqual({ videoBitsPerSecond: 1_000_000, mimeType: undefined, maxDurationMs: 20_000 });
+  });
+
+  it.each([
+    [{ quality: "ultra" as "high" }],
+    [{ gif: { quality: "max" as "high" } }],
+    [{ gif: { colors: 1 } }],
+    [{ video: { quality: "4k" as "high" } }],
+    [{ video: { videoBitsPerSecond: 0 } }],
+    [{ video: { maxDurationMs: -1 } }],
+  ])("rejects %j", (captures) => {
+    expect(() => resolveCaptureOptions(captures, invalid)).toThrow(expect.objectContaining({ code: "INVALID_CONFIG" }));
+  });
+});
+
 describe("captures — configuration", () => {
   it("resolves the defaults", () => {
     expect(resolveCaptureOptions(undefined, invalid)).toBeNull();
@@ -175,8 +202,9 @@ describe("captures — configuration", () => {
       mirror: true,
       imageType: "image/jpeg",
       quality: 0.9,
-      gif: { delayMs: 700, maxWidth: 320, loop: true },
+      gif: { delayMs: 700, maxWidth: 320, colors: 256, loop: true },
       portrait: true,
+      video: null,
     });
   });
 

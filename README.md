@@ -29,7 +29,7 @@ SDK for camera capture, face detection, facial analysis and Face Liveness flows 
 - [Events](#events)
 - [Building blocks](#building-blocks-facial-checkcore-and-facial-checkdetectors)
 - [Presentation Attack Detection (PAD)](#presentation-attack-detection-pad)
-- [Captures and GIF](#captures-and-gif)
+- [Captures, GIF and video](#captures-gif-and-video)
 - [Errors](#errors)
 - [Examples](#examples)
 - [Limitations](#limitations)
@@ -170,7 +170,7 @@ Every option is optional. `FacialCheck`, `useFacialCheck` and `<FaceLiveness>` t
 | `padDetector` | none | A `PresentationAttackDetector` (see [PAD](#presentation-attack-detection-pad)). |
 | `pad` | `{ maxFrames: 3 }` | Most in-memory frames captured for the PAD per session, and `timeoutMs`. |
 | `lighting` | `true` | Lighting check: a few times per second the video is drawn into a 64 px canvas (never kept) to flag a `too-dark` or `backlit` face, in `FaceAnalysis.lighting` and `issues`. `false`, or `{ intervalMs: 400, minFaceBrightness: 60, backlitDifference: 60 }`. `<FaceLiveness>` shows it before the challenges, and as a notice under the challenge instruction while they run. |
-| `captures` | `false` | `true` or `{ maxWidth, mirror, imageType, quality, gif }`: one picture per completed challenge and an animated GIF, in `result.captures` (see [Captures and GIF](#captures-and-gif)). |
+| `captures` | `false` | `true` or `{ maxWidth, mirror, imageType, quality, gif }`: one picture per completed challenge and an animated GIF, in `result.captures` (see [Captures, GIF and video](#captures-gif-and-video)). |
 | `maxFps` | `15` | Upper bound on processed frames per second. |
 | `blinkMaxFps` | `30` | Upper bound on processed frames per second while the `blink` challenge is active (never below `maxFps`), so a 100–300 ms blink is seen in at least one frame. |
 | `maxDetectionErrors` | `5` | Consecutive failed detections before the session ends with `ENGINE_ERROR`. |
@@ -589,35 +589,61 @@ const facialCheck = new FacialCheck({
 
 The SDK ships the contract, not an anti-spoofing model. For real protection, use a provider evaluated under ISO/IEC 30107-3.
 
-## Captures and GIF
+## Captures, GIF and video
 
-Opt-in. With `captures`, the session takes one picture when each challenge is completed and, at the end, builds an animated GIF from them. Both come back in `result.captures` (in `onSuccess`, `onFailure`, `onCompleted` and the `completed` event):
+Opt-in. With `captures`, the session takes one picture when each challenge is completed, keeps the most frontal picture of the session, builds an animated GIF from them and, if you ask for it, records a short video of the challenges. Everything comes back in `result.captures` (in `onSuccess`, `onFailure`, `onCompleted` and the `completed` event):
 
 ```tsx
 <FaceLiveness
-  captures={{ maxWidth: 640, gif: { maxWidth: 320, delayMs: 700 } }}
+  captures={{
+    quality: "medium",                    // pictures: "low" | "medium" | "high", or 0–1
+    gif: { quality: "low", delayMs: 700 },
+    video: { quality: "high", maxDurationMs: 15_000 },
+  }}
   onSuccess={(result) => {
-    const { frames, gif } = result.captures!; // Blobs
-    // frames: [{ challenge: "blink", index: 0, timestamp, width, height, image: Blob }, …]
+    const { frames, portrait, gif, video } = result.captures!; // Blobs
+    // frames:   [{ challenge: "blink", index: 0, timestamp, width, height, image: Blob }, …]
     // portrait: { timestamp, width, height, yaw, pitch, image: Blob } | null (most frontal picture)
+    // gif:      Blob (image/gif) | null
+    // video:    { blob, mimeType, startedAt, durationMs, videoBitsPerSecond } | null
     if (gif) preview.src = URL.createObjectURL(gif); // revoke it when done
   }}
 />;
 ```
 
+**Quality.** Each capture takes a preset, a shortcut for its size settings. Explicit settings win over the preset (`{ quality: "low", maxWidth: 800 }` keeps quality 0.6 at 800 px). `CAPTURE_QUALITY_PRESETS` holds the values.
+
+| Preset | Pictures (`quality`) | GIF (`gif.quality`) | Video (`video.quality`) |
+| --- | --- | --- | --- |
+| `low` | 480 px, JPEG quality 0.6 | 240 px, 64 colors | 400 kbps |
+| `medium` | 640 px, JPEG quality 0.8 | 320 px, 128 colors | 1 Mbps (video default) |
+| `high` | 1280 px, JPEG quality 0.92 | 480 px, 256 colors | 2.5 Mbps |
+| none | 640 px, quality 0.9 | 320 px, 256 colors | — |
+
 | Option | Default | Description |
 | --- | --- | --- |
+| `quality` | `0.9` | Pictures: a preset, or the JPEG / WebP encoder quality (0–1). |
 | `maxWidth` | `640` | Width of each picture (height keeps the ratio, never upscaled). |
 | `mirror` | `true` | Flip the pictures as the selfie preview shows them. |
 | `imageType` | `"image/jpeg"` | `"image/jpeg"`, `"image/png"` or `"image/webp"`. |
-| `quality` | `0.9` | 0–1, for JPEG and WebP. |
-| `gif` | `true` | `false` for pictures only, or `{ delayMs: 700, maxWidth: 320, loop: true }`. |
+| `gif` | `true` | `false` for no GIF, or `{ quality, colors, maxWidth, delayMs, loop }`. `colors` (2–256) is the palette size: fewer colors, smaller file, more banding. |
 | `portrait` | `true` | Also keep the most frontal picture of the session, taken while the face was ready (centered, still, at the right distance, well lit). It opens the GIF, and is the one to use for a face match on your server. Checked every 250 ms, replaced only by a picture at least 2° more frontal. |
+| `video` | `false` | Record the challenges with `MediaRecorder`: `true`, or `{ quality, videoBitsPerSecond, mimeType, maxDurationMs }`. |
 
-- `captures` is `null` when the option is off, or when the session was stopped or ended in error. A `failed` session returns the pictures of the challenges completed before the failure.
+**Video.**
+
+- Recording starts with the first challenge and stops when they end, or after `maxDurationMs` (default 20 s). It has no audio and isn't mirrored: it is what the camera sees.
+- `mimeType` is a preference. When the browser can't record it, the first supported of WebM VP9, WebM VP8, WebM and MP4 is used (Safari records MP4). `result.captures.video.mimeType` says which one. `pickVideoMimeType()` and `isVideoRecordingSupported()` give the same answer up front.
+- The bitrate is a target the browser approximates. The resolution is the camera's (`camera.resolution`, 640×480 by default). For a 10 s session, `low` is about 0.5 MB, `medium` about 1.2 MB and `high` about 3 MB.
+- Without `MediaRecorder`, `video` is `null`. If the recorder rejects the stream or the settings, a non-fatal `CAPTURE_ERROR` is emitted and `video` is `null`.
+- Chunks stay in memory only. A stopped or failed session drops them.
+
+**General.**
+
+- `captures` is `null` when the option is off, or when the session was stopped or ended in error. A `failed` session returns the pictures (and video) of the challenges completed before the failure.
 - A picture that can't be taken (no video frame yet) is skipped. A GIF that can't be built is reported as a non-fatal `CAPTURE_ERROR`, with `captures` set to `null`; the verdict doesn't change.
-- The GIF is encoded in the browser by a built-in encoder (256-color palette shared by all frames, no dependency). `encodeGif(frames, { delayMs, loop })` is exported if you need it for other `ImageData`.
-- **The pictures are biometric data**, and turning this on means your app collects them. See [Security and privacy](#security-and-privacy). They are client-side and can be forged like everything else in the result.
+- The GIF is encoded in the browser by a built-in encoder (one palette shared by all frames, no dependency). `encodeGif(frames, { delayMs, loop, colors })` is exported if you need it for other `ImageData`.
+- **Pictures and video are biometric data**, and turning this on means your app collects them. See [Security and privacy](#security-and-privacy). They are client-side and can be forged like everything else in the result. A video is still the best evidence to re-check on your server (liveness, PAD, face match).
 
 ## Errors
 
@@ -667,7 +693,7 @@ The header has an "Idioma do SDK" selector (pt-BR, en, es, auto) and a "Tema do 
 What the SDK does by default:
 
 - **Local processing.** Detection, analysis, challenges and PAD orchestration run in the browser. The only network requests are for the model and wasm files you serve.
-- **No upload and no storage.** The SDK never sends images or video anywhere, never records video, and never writes frames to `localStorage`, IndexedDB, cookies or the console. The PAD frames stay in memory for the duration of the analysis and are then dropped. With the opt-in `captures` option, the pictures and GIF are handed to you in the result, and nowhere else.
+- **No upload and no storage.** The SDK never sends images or video anywhere, never records video, and never writes frames to `localStorage`, IndexedDB, cookies or the console. The PAD frames stay in memory for the duration of the analysis and are then dropped. With the opt-in `captures` option, the pictures, GIF and video are handed to you in the result, and nowhere else.
 - **No biometric data in logs or results.** The SDK writes nothing to the console. Results and events carry statuses, timestamps, counts and confidences. Challenge evidence contains no images, landmarks or measurements.
 - **The camera is released** when the session ends (completed, failed or stopped), on `destroy()`, and when React components or hooks unmount. If the camera stops on its own (unplugged or permission revoked), the session reports `CAMERA_ERROR`.
 - **Permissions are handled.** Denied, missing, busy and insecure-context cases each have their own `CameraError` code, and `checkPermission()` reads the Permissions API when the browser supports it.
@@ -675,7 +701,7 @@ What the SDK does by default:
 What stays your responsibility, as the controller of the data:
 
 - **LGPD and biometric data.** Under the Brazilian LGPD (Lei 13.709/2018, art. 5 II and art. 11), biometric data is *sensitive personal data*. It needs a specific legal basis, usually the data subject's specific and prominent consent, plus purpose limitation and data minimization. Similar rules apply under the GDPR (art. 9) and other laws. Show a clear notice before you open the camera: what is processed, why, for how long, and who receives it.
-- **Image retention and processing.** By default, frames exist only in memory while they are processed. Nothing is retained. If your app keeps a capture (for example from `captureFrame()` or `captures`) or uses a `PadProvider` that sends frames to a server, your app is collecting biometric data. Get consent first, encrypt it in transit and at rest, set a retention period and delete the data when it ends, and record it in your privacy notice and in the data protection impact assessment (RIPD/DPIA).
+- **Image retention and processing.** By default, frames exist only in memory while they are processed. Nothing is retained. If your app keeps a capture (for example from `captureFrame()` or `captures`) or uses a `PadProvider` that sends frames to a server, your app is collecting biometric data. The same goes for any video recorded with `captures.video`. Get consent first, encrypt it in transit and at rest, set a retention period and delete the data when it ends, and record it in your privacy notice and in the data protection impact assessment (RIPD/DPIA).
 - **Third-party providers.** A remote PAD provider is a data processor. Check its contract, where it stores data, and its certifications.
 - **Server-side checks.** Treat everything reported by the client as untrusted input. Bind `sessionId` to your own session, check timestamps, and apply rate limits.
 - **Content Security Policy.** If you use a CSP, allow `'wasm-unsafe-eval'` for MediaPipe, allow `blob:` workers if your bundler needs them, and allow `connect-src` and `script-src` to the origin of your models.

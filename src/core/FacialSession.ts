@@ -1,5 +1,7 @@
 import { LightingSampler } from "../analysis/LightingAnalyzer";
 import { buildCaptures, fitWidth, type PendingCapture, type PendingPortrait } from "../capture/captures";
+import { isVideoRecordingSupported, SessionVideoRecorder } from "../capture/VideoRecorder";
+import type { VideoCapture } from "../types/capture.types";
 import type { ChallengeManager } from "../challenges/ChallengeManager";
 import type { FaceEngine } from "../engines/FaceEngine";
 import type { PadAnalysis } from "../pad/PadResult";
@@ -91,6 +93,8 @@ export class FacialSession {
   private padAbort: AbortController | null = null;
   private pendingCaptures: PendingCapture[] = [];
   private portrait: PendingPortrait | null = null;
+  private stream: MediaStream | null = null;
+  private recorder: SessionVideoRecorder | null = null;
   private portraitCheckedAt = Number.NEGATIVE_INFINITY;
   private captureResult: FacialCheckCaptures | null = null;
   /** Challenges ended; the loop is over while the PAD and captures are prepared. */
@@ -141,7 +145,7 @@ export class FacialSession {
     const { camera, video } = this.deps;
     try {
       await camera.attach(video);
-      await camera.start();
+      this.stream = (await camera.start()) ?? null;
     } catch (error) {
       const failure = new FacialCheckError("CAMERA_ERROR", "FacialSession: could not open the camera.", { cause: error });
       if (!this.isEnded) this.fail(failure);
@@ -259,6 +263,7 @@ export class FacialSession {
       if (!analysis.faceDetected) return;
       this.challengesStartedAt = ts;
       this.setStatus("running");
+      this.startVideo();
       challenges.start({ sessionId: this.id, timestamp: ts });
     }
     challenges.update(analysis, ts);
@@ -352,8 +357,11 @@ export class FacialSession {
 
     this.finishing = true;
     this.cancelFrame();
+    // The recorder hands over its last chunk before the camera tracks stop.
+    const video = await this.stopVideo();
+    if (this.isEnded) return; // stopped meanwhile.
     this.releaseCamera();
-    await this.buildCaptures();
+    await this.buildCaptures(video);
     if (this.isEnded) return; // stopped meanwhile.
     if (!pad) {
       this.end(outcome);
@@ -382,7 +390,31 @@ export class FacialSession {
     this.end(outcome);
   }
 
-  private async buildCaptures(): Promise<void> {
+  /** Starts recording the camera stream when `captures.video` is on and supported. */
+  private startVideo(): void {
+    const options = this.deps.config.captures?.video;
+    if (!options || !this.stream || !isVideoRecordingSupported()) return;
+    try {
+      this.recorder = new SessionVideoRecorder(this.stream, options, this.now);
+      this.recorder.start();
+    } catch (error) {
+      this.recorder = null;
+      this.emitError(new FacialCheckError("CAPTURE_ERROR", "FacialSession: the video could not be recorded.", { cause: error }), false);
+    }
+  }
+
+  private async stopVideo(): Promise<VideoCapture | null> {
+    const recorder = this.recorder;
+    this.recorder = null;
+    if (!recorder) return null;
+    try {
+      return await recorder.stop();
+    } catch {
+      return null;
+    }
+  }
+
+  private async buildCaptures(video: VideoCapture | null = null): Promise<void> {
     const options = this.deps.config.captures;
     const pending = this.pendingCaptures;
     const portrait = this.portrait;
@@ -390,7 +422,7 @@ export class FacialSession {
     this.portrait = null;
     if (!options) return;
     try {
-      const captures = await buildCaptures(pending, options, portrait);
+      const captures = await buildCaptures(pending, options, portrait, video);
       if (!this.isEnded) this.captureResult = captures;
     } catch (error) {
       if (!this.isEnded) {
@@ -418,6 +450,9 @@ export class FacialSession {
     this.padFrames = [];
     this.pendingCaptures = [];
     this.portrait = null;
+    this.recorder?.discard();
+    this.recorder = null;
+    this.stream = null;
     for (const off of this.unsubscribe) off();
     this.unsubscribe = [];
     if (this.deps.challenges.getStatus() === "running") {

@@ -1,3 +1,5 @@
+/// <reference types="node" />
+// The source scan below reads files with node:fs.
 import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";

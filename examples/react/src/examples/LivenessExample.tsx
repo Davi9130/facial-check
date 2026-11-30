@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { FacialCheckResult } from "facial-check";
+import type { CaptureQuality, FacialCheckCaptureOptions, FacialCheckResult } from "facial-check";
 import { FaceLiveness, type FaceLivenessLayout } from "facial-check/react";
 import { ExampleLogo } from "../brand/ExampleLogo";
 import type { ExampleProps } from "../App";
@@ -17,6 +17,14 @@ export function LivenessExample({ engine }: ExampleProps) {
   const [logoPosition, setLogoPosition] = useState<"bottom" | "top">("bottom");
   const [debug, setDebug] = useState(false);
   const [voice, setVoice] = useState(false);
+  const [photoQuality, setPhotoQuality] = useState<CaptureQuality>("medium");
+  const [gifQuality, setGifQuality] = useState<CaptureQuality>("medium");
+  const [videoQuality, setVideoQuality] = useState<CaptureQuality | "off">("off");
+  const captures: FacialCheckCaptureOptions = {
+    quality: photoQuality,
+    gif: { quality: gifQuality, delayMs: 700 },
+    video: videoQuality === "off" ? false : { quality: videoQuality },
+  };
   const feed = useDebugFeed();
 
   return (
@@ -27,6 +35,8 @@ export function LivenessExample({ engine }: ExampleProps) {
         </button>
       )}
       <FaceLiveness
+        // The configuration is read on mount: a new key applies new capture settings.
+        key={JSON.stringify(captures)}
         layout={layout}
         logo={showLogo ? <ExampleLogo /> : undefined}
         logoPosition={logoPosition}
@@ -35,7 +45,7 @@ export function LivenessExample({ engine }: ExampleProps) {
         challenges={["blink", "open-mouth", "turn-left", "turn-right"]}
         randomChallenges
         // One picture per completed challenge + a GIF, returned in result.captures.
-        captures={{ gif: { delayMs: 700 } }}
+        captures={captures}
         voice={voice}
         onFrame={debug ? feed.onFrame : undefined}
         onProgress={debug ? feed.onProgress : undefined}
@@ -49,6 +59,13 @@ export function LivenessExample({ engine }: ExampleProps) {
         onWarning={(w) => setWarning(`${w.code}: ${w.challenges.join(", ")}`)}
       />
       <aside className="panel">
+        <h2>Capturas</h2>
+        <div className="actions">
+          <QualitySelect label="Fotos" value={photoQuality} onChange={setPhotoQuality} />
+          <QualitySelect label="GIF" value={gifQuality} onChange={setGifQuality} />
+          <QualitySelect label="Vídeo" value={videoQuality} onChange={setVideoQuality} allowOff />
+        </div>
+        <p className="muted">Mudar a qualidade reinicia o componente.</p>
         <h2>Aparência</h2>
         <div className="actions">
           <label className="field">
@@ -94,5 +111,33 @@ export function LivenessExample({ engine }: ExampleProps) {
         {result ? <ResultView result={result} /> : <p className="muted">O resultado de onSuccess / onFailure aparece aqui.</p>}
       </aside>
     </div>
+  );
+}
+
+const QUALITY_LABELS: Record<CaptureQuality, string> = { low: "baixa", medium: "média", high: "alta" };
+
+function QualitySelect<T extends CaptureQuality | "off">({
+  label,
+  value,
+  onChange,
+  allowOff = false,
+}: {
+  label: string;
+  value: T;
+  onChange: (value: T) => void;
+  allowOff?: boolean;
+}) {
+  return (
+    <label className="field">
+      {label}
+      <select value={value} onChange={(e) => onChange(e.target.value as T)}>
+        {allowOff && <option value="off">desligado</option>}
+        {(Object.keys(QUALITY_LABELS) as CaptureQuality[]).map((q) => (
+          <option key={q} value={q}>
+            {QUALITY_LABELS[q]}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }

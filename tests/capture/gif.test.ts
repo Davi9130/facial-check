@@ -75,3 +75,24 @@ describe("encodeGif", () => {
     expect(() => encodeGif([{ width: 2, height: 2, data: new Uint8Array(4) }])).toThrow(RangeError);
   });
 });
+
+describe("encodeGif — palette size", () => {
+  it.each([2, 3, 16, 64, 255])("encodes with %i colors (smaller table, valid stream)", (colors) => {
+    const frames = [noise(64, 48, 3), noise(64, 48, 4)];
+    const bytes = encodeGif(frames, { colors });
+    const gif = decodeGif(bytes);
+    expect(gif.palette.length / 3).toBe(2 ** Math.max(1, Math.ceil(Math.log2(colors))));
+    expect(gif.frames).toHaveLength(2);
+    expect(Math.max(...(gif.frames[0]?.indices ?? []))).toBeLessThan(colors);
+  });
+
+  it("fewer colors give a smaller file", () => {
+    const frames = [noise(120, 90, 5)];
+    expect(encodeGif(frames, { colors: 16 }).length).toBeLessThan(encodeGif(frames, { colors: 256 }).length);
+  });
+
+  it("rejects an invalid palette size", () => {
+    expect(() => encodeGif([solid(2, 2, [0, 0, 0])], { colors: 1 })).toThrow(RangeError);
+    expect(() => encodeGif([solid(2, 2, [0, 0, 0])], { colors: 300 })).toThrow(RangeError);
+  });
+});

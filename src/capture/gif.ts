@@ -19,12 +19,12 @@ export interface GifEncodeOptions {
   delayMs?: number;
   /** Loop forever. Default: `true`. When `false`, the animation plays once. */
   loop?: boolean;
+  /** Palette size, 2–256. Fewer colors make a smaller file with more banding. Default: `256`. */
+  colors?: number;
 }
 
-const PALETTE_SIZE = 256;
 /** At most this many pixels are sampled to build the palette. */
 const MAX_PALETTE_SAMPLES = 40_000;
-const MIN_CODE_SIZE = 8;
 const MAX_CODES = 4096;
 
 /**
@@ -48,15 +48,20 @@ export function encodeGif(frames: readonly GifFrameData[], options: GifEncodeOpt
   }
 
   const delayCs = Math.max(2, Math.round((options.delayMs ?? 600) / 10));
-  const palette = buildPalette(frames);
-  const mapper = createMapper(palette);
+  const colors = options.colors ?? 256;
+  if (!(Number.isInteger(colors) && colors >= 2 && colors <= 256)) throw new RangeError(`encodeGif: colors must be an integer from 2 to 256 (got ${colors}).`);
+  // The color table holds 2^bits entries; LZW codes start at max(2, bits).
+  const bits = Math.max(1, Math.ceil(Math.log2(colors)));
+  const minCodeSize = Math.max(2, bits);
+  const palette = buildPalette(frames, colors, 1 << bits);
+  const mapper = createMapper(palette, colors);
   const out = new ByteWriter();
 
   // Header + logical screen descriptor (global color table of 256 entries).
   out.ascii("GIF89a");
   out.u16(width);
   out.u16(height);
-  out.byte(0xf7); // global table, 8-bit color resolution, 2^(7+1) entries
+  out.byte(0xf0 | (bits - 1)); // global table, 8-bit color resolution, 2^bits entries
   out.byte(0); // background color index
   out.byte(0); // pixel aspect ratio
   out.bytes(palette);
@@ -86,8 +91,8 @@ export function encodeGif(frames: readonly GifFrameData[], options: GifEncodeOpt
     out.u16(width);
     out.u16(height);
     out.byte(0);
-    out.byte(MIN_CODE_SIZE);
-    writeSubBlocks(out, lzwEncode(indices));
+    out.byte(minCodeSize);
+    writeSubBlocks(out, lzwEncode(indices, minCodeSize));
   }
   out.byte(0x3b); // trailer
   return out.toUint8Array();
@@ -95,8 +100,8 @@ export function encodeGif(frames: readonly GifFrameData[], options: GifEncodeOpt
 
 // ---------------------------------------------------------------- palette
 
-/** Median cut: returns 256 RGB triplets (768 bytes). Unused entries are black. */
-function buildPalette(frames: readonly GifFrameData[]): Uint8Array {
+/** Median cut into `colors` boxes: returns `tableSize` RGB triplets. Unused entries are black. */
+function buildPalette(frames: readonly GifFrameData[], colors: number, tableSize: number): Uint8Array {
   let total = 0;
   for (const f of frames) total += f.width * f.height;
   const step = Math.max(1, Math.ceil(total / MAX_PALETTE_SAMPLES));
@@ -111,7 +116,7 @@ function buildPalette(frames: readonly GifFrameData[]): Uint8Array {
   }
 
   let boxes: number[][] = [samples];
-  while (boxes.length < PALETTE_SIZE) {
+  while (boxes.length < colors) {
     let target = -1;
     let targetRange = 0;
     let targetChannel = 0;
@@ -135,7 +140,7 @@ function buildPalette(frames: readonly GifFrameData[]): Uint8Array {
     boxes = [...boxes.slice(0, target), box.slice(0, mid), box.slice(mid), ...boxes.slice(target + 1)];
   }
 
-  const palette = new Uint8Array(PALETTE_SIZE * 3);
+  const palette = new Uint8Array(tableSize * 3);
   boxes.forEach((box, b) => {
     let r = 0;
     let g = 0;
@@ -175,9 +180,8 @@ function widestChannel(box: readonly number[]): [number, number] {
 }
 
 /** Nearest palette index, cached on 5 bits per channel. */
-function createMapper(palette: Uint8Array): (r: number, g: number, b: number) => number {
+function createMapper(palette: Uint8Array, colors: number): (r: number, g: number, b: number) => number {
   const cache = new Int16Array(1 << 15).fill(-1);
-  const colors = palette.length / 3;
   return (r, g, b) => {
     const key = ((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3);
     const cached = cache[key] as number;
@@ -202,11 +206,11 @@ function createMapper(palette: Uint8Array): (r: number, g: number, b: number) =>
 // ---------------------------------------------------------------- LZW
 
 /** GIF-flavoured LZW of 8-bit indices (variable code size, LSB-first). */
-function lzwEncode(indices: Uint8Array): Uint8Array {
-  const clearCode = 1 << MIN_CODE_SIZE;
+function lzwEncode(indices: Uint8Array, minCodeSize: number): Uint8Array {
+  const clearCode = 1 << minCodeSize;
   const endCode = clearCode + 1;
   const out = new ByteWriter();
-  let codeSize = MIN_CODE_SIZE + 1;
+  let codeSize = minCodeSize + 1;
   let nextCode = endCode + 1;
   let bitBuffer = 0;
   let bitCount = 0;
@@ -226,7 +230,7 @@ function lzwEncode(indices: Uint8Array): Uint8Array {
   let prefix = indices[0] ?? 0;
   for (let i = 1; i < indices.length; i += 1) {
     const k = indices[i] as number;
-    const key = (prefix << 8) | k;
+    const key = prefix * 4096 + k;
     const code = table.get(key);
     if (code !== undefined) {
       prefix = code;
@@ -236,7 +240,7 @@ function lzwEncode(indices: Uint8Array): Uint8Array {
     if (nextCode === MAX_CODES) {
       emit(clearCode);
       table.clear();
-      codeSize = MIN_CODE_SIZE + 1;
+      codeSize = minCodeSize + 1;
       nextCode = endCode + 1;
     } else {
       if (nextCode >= 1 << codeSize) codeSize += 1;
