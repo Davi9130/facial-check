@@ -4,10 +4,17 @@ import type { FacialCheckConfig } from "facial-check";
 export type EngineName = Extract<FacialCheckConfig["engine"], string>;
 
 /**
- * Where the demo serves the model files (see `npm run setup`). These are the
- * SDK defaults, repeated here to show where to change them.
+ * Base path the app is served from: `/` locally, `/<repo>/` on GitHub Pages
+ * (set at build time with `BASE_PATH`, see vite.config.ts). Always ends with `/`.
+ */
+const BASE = import.meta.env.BASE_URL;
+
+/**
+ * Where the demo serves the model files (see `npm run setup`). Locally these
+ * are the SDK defaults (`/models`, `/mediapipe/wasm`); under a sub-path they
+ * follow it.
  */
 export const engineOptions = {
-  faceApi: { modelBaseUrl: "/models" },
-  mediapipe: { modelAssetPath: "/models/face_landmarker.task", wasmBaseUrl: "/mediapipe/wasm" },
+  faceApi: { modelBaseUrl: `${BASE}models` },
+  mediapipe: { modelAssetPath: `${BASE}models/face_landmarker.task`, wasmBaseUrl: `${BASE}mediapipe/wasm` },
 } as const;

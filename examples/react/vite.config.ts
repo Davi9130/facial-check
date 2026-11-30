@@ -12,6 +12,8 @@ import { defineConfig } from "vite";
 export default defineConfig(({ mode }) => {
   const https = mode === "https" ? loadCertificates() : undefined;
   return {
+    // GitHub Pages serves the demo under /<repo>/: the deploy workflow sets BASE_PATH.
+    base: process.env.BASE_PATH ?? "/",
     plugins: [react()],
     // `facial-check` is linked from `../..`, which has its own React copy in
     // node_modules (dev dependency). Dedupe so the app and the SDK share one React.
